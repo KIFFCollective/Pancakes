@@ -4,7 +4,9 @@ A reusable description of KIFF's standard Full Stack Cloudflare setup.
 
 Last checked: 2026-12-02. Versions in section 3 come from Postarella's Void `1.12.2`
 upgrade (2026-12-01, single app, npm) and Bouncer (pnpm workspaces, Better Auth
-`1.7.29`). Items marked VERIFY are not yet proven on that combination.
+`1.7.29`). The section 5 pnpm settings were proven at those versions on 2026-12-02 in a
+sample single app (install, `check`, `test`, `build`, `db generate`, `vp dev`). Items
+still marked VERIFY are not yet proven.
 
 ## 1. How to use this file
 
@@ -97,7 +99,7 @@ only the marked parts. Postarella and Hoard still use npm, so do not take
 | File                  | What it does                                                                 | Adjust                                  |
 | --------------------- | ---------------------------------------------------------------------------- | --------------------------------------- |
 | `.npmrc`              | `save-exact=true` (pnpm reads `.npmrc` too)                                  | nothing                                 |
-| `pnpm-workspace.yaml` | overrides, `allowBuilds`, `peerDependencyRules` (see below)                  | `packages` (multi-package repos only)   |
+| `pnpm-workspace.yaml` | overrides and `allowBuilds` (see below)                                      | `packages` (multi-package repos only)   |
 | `.editorconfig`       | UTF-8, LF, two-space indent; Markdown keeps trailing spaces                  | nothing                                 |
 | `.gitattributes`      | `* text=auto eol=lf`, binaries marked, lockfile and migration meta generated | nothing                                 |
 | `.gitignore`          | ignores `.void/`, `.wrangler/`, `.void-wrangler.jsonc`, `.env*`, `dist/`, `.cloudflare/` | nothing                     |
@@ -127,15 +129,12 @@ Every project uses pnpm, including a single app. Commit `pnpm-lock.yaml`; there 
     sharp: true
     workerd: true
     better-sqlite3: false
-  peerDependencyRules: # the vite override is intended, so do not warn about it
-    allowedVersions:
-      vite: 8.3.8001
   ```
-  VERIFY on the first pnpm project at Void 1.12.2: these settings are proven at Void
-  1.4.0 in the multi-package Bouncer repo (module 8.5). The 1.12.2 versions are proven
-  only with npm (Postarella). Void 1.12.2 declares `vite: ^8.0.0` as a peer, which the
-  8.3.8001 core satisfies, so `peerDependencyRules` may no longer be needed. The esbuild
-  override is proven only with npm (Hoard); check it with `pnpm why esbuild`.
+  Proven on 2026-12-02 in a sample single app with pnpm `12.16.1` and the section 3
+  versions. `pnpm why esbuild` shows no `0.18.20` left, and `pnpm peers check` reports
+  no issues. The `peerDependencyRules` block from Void 1.4.0 is no longer needed,
+  because Void 1.12.2 accepts `vite: ^8.0.0` and the 8.3.8001 core satisfies it. On
+  Windows, keep the project path short (trap 9.32).
 
 `package.json` scripts (single app; in a multi-package repo these go in each app):
 
@@ -327,7 +326,7 @@ to section 3.
 
 - Layout:
   ```
-  pnpm-workspace.yaml    packages, overrides, allowBuilds, peerDependencyRules
+  pnpm-workspace.yaml    packages, overrides, allowBuilds
   package.json           "private": true, "packageManager", root scripts that fan out
   tsconfig.base.json     strict settings every workspace extends
   .npmrc                 save-exact=true
@@ -474,7 +473,8 @@ repo's `docs/SPEC.md`.
     inspector port 9229, then race for 9230, and one crashes with `EADDRINUSE`. Give
     each app a fixed `server.port` with `strictPort: true`, and set
     `process.env.VOID_INSPECTOR_PORT ??= "<port>"` at the top of its `vite.config.ts`.
-    That variable is undocumented (still at Void 1.12.2), so recheck on upgrades. Port
+    That variable is undocumented but still works at Void 1.12.2 (checked 2026-12-02),
+    so recheck on upgrades. Port
     5173 is also a common default for other tools (for example a WSL relay), so pick
     other ports.
 19. **A failed Void page action answers 200, not 4xx.** A `ValidationError` re-renders the
@@ -485,11 +485,11 @@ repo's `docs/SPEC.md`.
     session whose `emailVerified` is false (`EMAIL_VERIFICATION_REQUIRED_FOR_INVITATION`),
     with no option to turn it off (Better Auth 1.7.18). Without email sending, nothing
     marks users verified unless the server does it (Bouncer DECISIONS, 2026-11-08).
-21. **Void dev reads one root `.env`.** Other dotenv files (`.env.local`, `.env.example`,
-    `.dev.vars*`) are not supported. At Void 1.4.0, shell variables never reached the dev
-    Worker (`src/shared/dotenv.ts`); the Void 1.12.2 docs say shell values now override
-    `.env`. VERIFY on 1.12.2; until then, edit `.env` and restart `vp dev` to try other
-    values.
+21. **Void dev reads one root `.env`, and shell variables override it.** Other dotenv
+    files (`.env.local`, `.env.example`, `.dev.vars*`) are not supported. At Void 1.4.0,
+    shell variables never reached the dev Worker. At Void 1.12.2 they do and win over
+    `.env` (checked 2026-12-02 with `PROBE_VALUE=x vp dev`). A stale variable exported in
+    your shell can therefore hide the value in `.env`.
 22. **State the Worker traffic settings in `void.config.ts`.** Set `workers_dev`,
     `preview_urls` and `routes` under `cloudflare:`. Without them:
     - a first deploy can leave the workers.dev URL off, so every request gets Cloudflare
@@ -535,5 +535,13 @@ repo's `docs/SPEC.md`.
     repeats nor drops the index (Bouncer 2026-12-01).
 31. **Void cannot deploy an Artifacts binding to a Worker with secrets.** `vp dev` works,
     but deploy stops with "Cloudflare binding ARTIFACTS cannot be uploaded with pinned
-    secrets" (Void 1.6.2, Hoard). Use the Artifacts REST API instead. VERIFY whether a
-    later Void fixed it.
+    secrets" (Void 1.6.2, Hoard). Use the Artifacts REST API instead. Still true at Void
+    1.12.2: its pinned-secrets uploader (`bindingsFromOutput` in `dist/deploy-*.mjs`) has
+    no `artifacts` case (code read 2026-12-02, not a live deploy). Recheck on upgrades.
+32. **Long project paths on Windows break `vp check` under pnpm.** Vite+ 1.8.0 runs
+    type-aware lint through a `tsrs-lint.cmd` shim deep inside `node_modules/.pnpm`.
+    When the full path passes Windows' 260-character limit, lint stops with "The system
+    cannot find the path specified" and "Linting failed before analysis started". pnpm's
+    store adds about 150 characters, so keep the project folder path under about 100
+    characters (`X:\X\KIFF\<project>` is fine). npm installs have shorter paths and did
+    not fail in the same folder. Found 2026-12-02.

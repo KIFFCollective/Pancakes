@@ -16,9 +16,3 @@ allowBuilds:
   sharp: true
   workerd: true
   better-sqlite3: false
-
-# The vite override above is intended, so do not warn about the peer version.
-# VERIFY: Void 1.12.2 accepts vite ^8.0.0, so this may no longer be needed.
-peerDependencyRules:
-  allowedVersions:
-    vite: 8.3.8001
