@@ -2,6 +2,10 @@
 
 A reusable description of KIFF's standard Full Stack Cloudflare setup.
 
+Last checked: 2026-12-02. Versions in section 3 come from Postarella's Void `1.12.2`
+upgrade (2026-12-01, single app, npm) and Bouncer (pnpm workspaces, Better Auth
+`1.7.29`). Items marked VERIFY are not yet proven on that combination.
+
 ## 1. How to use this file
 
 - The **core** (sections 2 to 7) applies to every project on this stack.
@@ -32,21 +36,23 @@ A reusable description of KIFF's standard Full Stack Cloudflare setup.
 
 ## 3. Core stack
 
-| Concern         | Choice                                                       | Minimum Version| Notes                                                                                      |
-| --------------- | ------------------------------------------------------------ | -------------- | ------------------------------------------------------------------------------------------ |
-| Runtime         | Cloudflare Workers                                           | n/a            | Deployed to the owner's own Cloudflare account                                             |
-| App framework   | Void, native app mode (not framework mode)                   | `1.4.0`        | https://void.cloud/guide/ . Version-matched docs in `node_modules/void/docs/`              |
-| Package manager | pnpm, for every project                                      | `12.16.1`      | 
-| Toolchain       | Vite+ (`vite-plus`, `vp` CLI): Vite, Vitest, Oxlint, Oxfmt   | `1.4.0`        | `vite` is overridden in `pnpm-workspace.yaml` to `npm:@voidzero-dev/vite-plus-core@1.4.0`  |
-| Language        | TypeScript 7, strict                                         | `7.0.2`        | Type-checked by `vp check` (`.ts` files only, see 9.4)                                     |
-| UI              | Svelte 5 through Void pages (`@void/svelte`, `voidSvelte()`) | `5.57.2`       | Server-rendered loaders and actions first. No React, no UI kits, no client state libraries |
-| Server routes   | Void `routes/` (Hono underneath)                             | hono `4.13.13` | Handlers may return a raw `Response`                                                       |
-| Validation      | `zod`                                                        | `4.6.7`        | Env, forms, and tool inputs                                                                |
-| Database        | D1 + Drizzle via `void/db`                                   | via Void       | Migrations from `void db generate`, committed                                              |
-| IDs             | UUID v7                                                      | n/a            | Workers only has `crypto.randomUUID()` (v4). Ask before adding a package                   |
-| Secrets         | `env.ts` + `void secret put`                                 | n/a            | Never committed, never logged                                                              |
-| Deploy          | `void deploy`                                                | n/a            | Commit `void.lock.json`. Debug deploys with `void project logs`                            |
-| Versioning      | Semantic Versioning, first release `0.1.0`                   | n/a            | Until `1.0.0`, minor versions may break things                                             |
+| Concern         | Choice                                                       | Minimum Version | Notes                                                                                          |
+| --------------- | ------------------------------------------------------------ | --------------- | ---------------------------------------------------------------------------------------------- |
+| Runtime         | Cloudflare Workers                                           | n/a             | Deployed to the owner's own Cloudflare account                                                 |
+| Node.js         | Node 26 LTS (or 24 LTS) locally and in CI                    | `26.12.0`       | Void 1.12 needs `^24.22.0 \|\| >=26.12.0`. Node 25 is refused (trap 9.5)                       |
+| App framework   | Void, native app mode (not framework mode)                   | `1.12.2`        | https://void.cloud/guide/ . Version-matched docs in `node_modules/void/docs/`                  |
+| Package manager | pnpm, for every project                                      | `12.16.1`       | See section 5                                                                                  |
+| Toolchain       | Vite+ (`vite-plus`, `vp` CLI): Vite, Vitest, Oxlint, Oxfmt   | `1.8.0`         | `vite` is overridden in `pnpm-workspace.yaml` to `npm:@voidzero-dev/vite-plus-core@8.3.8001`   |
+| Language        | TypeScript 7, strict                                         | `7.0.2`         | Type-checked by `vp check` (`.ts` files only, see 9.4)                                         |
+| UI              | Svelte 5 through Void pages (`@void/svelte`, `voidSvelte()`) | `5.57.2`        | `@void/svelte` matches the Void version. Server-rendered loaders and actions first. No React, no UI kits, no client state libraries |
+| Server routes   | Void `routes/` (Hono underneath)                             | hono `4.13.19`  | Void 1.12.2 pins hono to `>=4.13.19 <4.13.20`. Handlers may return a raw `Response`            |
+| Validation      | `zod`                                                        | `4.6.7`         | Env, forms, and tool inputs                                                                    |
+| Database        | D1 + Drizzle via `void/db`                                   | via Void        | Migrations from `void db generate`, committed                                                  |
+| IDs             | UUID v7                                                      | n/a             | Workers only has `crypto.randomUUID()` (v4). Ask before adding a package                       |
+| Dates           | Plain `Date` and numbers                                     | n/a             | Do not use `Temporal`; it is not available in Workers and we dropped it (2026-11-26)           |
+| Secrets         | `env.ts` + `void secret put`                                 | n/a             | Never committed, never logged                                                                  |
+| Deploy          | `void deploy`                                                | n/a             | Commit `void.lock.json`. Debug deploys with `void project logs`                                |
+| Versioning      | Semantic Versioning, first release `0.1.0`                   | n/a             | Until `1.0.0`, minor versions may break things                                                 |
 
 All of the above are MIT or Apache-2.0, so they are compatible with AGPL-3.0 projects.
 Check each new dependency's license before adding it.
@@ -79,11 +85,14 @@ docs/roadmap/            v1.md, v2.md ...
 README.md  AGENTS.md  LICENSE.md
 ```
 
+`vp build` writes to `.cloudflare/` (Void 1.5.0 and later). It is build output and is
+ignored by git.
+
 ## 5. Config files to copy as-is
 
-These are project-independent. Copy them from Postarella and adjust only the marked parts.
-Postarella predates the switch to pnpm, so take `pnpm-workspace.yaml` and
-`.gitattributes` from this folder or from Bouncer instead.
+These are project-independent. Copy them from this folder (the master copies) and adjust
+only the marked parts. Postarella and Hoard still use npm, so do not take
+`pnpm-workspace.yaml`, lockfiles or `package.json` overrides from them.
 
 | File                  | What it does                                                                 | Adjust                                  |
 | --------------------- | ---------------------------------------------------------------------------- | --------------------------------------- |
@@ -91,37 +100,42 @@ Postarella predates the switch to pnpm, so take `pnpm-workspace.yaml` and
 | `pnpm-workspace.yaml` | overrides, `allowBuilds`, `peerDependencyRules` (see below)                  | `packages` (multi-package repos only)   |
 | `.editorconfig`       | UTF-8, LF, two-space indent; Markdown keeps trailing spaces                  | nothing                                 |
 | `.gitattributes`      | `* text=auto eol=lf`, binaries marked, lockfile and migration meta generated | nothing                                 |
-| `.gitignore`          | ignores `.void/`, `.wrangler/`, `.void-wrangler.jsonc`, `.env*`, `dist/`     | nothing                                 |
+| `.gitignore`          | ignores `.void/`, `.wrangler/`, `.void-wrangler.jsonc`, `.env*`, `dist/`, `.cloudflare/` | nothing                     |
 | `tsconfig.json`       | extends `.void/tsconfig.json`, strict, `allowImportingTsExtensions`          | `include` list                          |
-| `vite.config.ts`      | Void plugins off under Vitest, type-aware lint, fmt ignores                  | `fmt.ignorePatterns`                    |
-| `void.config.ts`      | compatibility date and flags                                                 | date; flags only if a module needs them |
+| `vite.config.ts`      | Void plugins, type-aware lint, fmt ignores                                   | `fmt.ignorePatterns`                    |
+| `void.config.ts`      | compatibility date and flags; `cloudflare` traffic settings (trap 9.22)      | date; flags only if a module needs them |
 
 Every project uses pnpm, including a single app. Commit `pnpm-lock.yaml`; there is no
 `package-lock.json`.
 
-- pnpm minimum version with `"packageManager": "pnpm@12.16.1"` in the root `package.json`. Node 25
-  and later have no Corepack, so install pnpm directly
+- Set the pnpm version with `"packageManager": "pnpm@12.16.1"` in the root
+  `package.json`. Node 25 and later have no Corepack, so install pnpm directly
   (`npm install -g pnpm@12.16.1`; this is the only `npm` command a project needs). In
   CI, `pnpm/action-setup` reads `packageManager`.
 - Install with `pnpm install`, add dependencies with `pnpm add <name>`, and run scripts
-  with `pnpm run <script>` (trap 9.19). CI installs with
+  with `pnpm run <script>` (trap 9.17). CI installs with
   `pnpm install --frozen-lockfile`.
 - `pnpm-workspace.yaml` holds the settings npm would keep in `package.json`. A single
   app needs it too, without a `packages` list:
   ```yaml
   overrides:
-    vite: npm:@voidzero-dev/vite-plus-core@1.4.0
-  allowBuilds: # see trap 9.17
+    vite: npm:@voidzero-dev/vite-plus-core@8.3.8001
+    # drizzle-kit (through Void) pulls an old esbuild via @esbuild-kit (trap 9.28)
+    "@esbuild-kit/core-utils>esbuild": 0.28.2
+  allowBuilds: # see trap 9.15
     esbuild: true
     sharp: true
     workerd: true
     better-sqlite3: false
   peerDependencyRules: # the vite override is intended, so do not warn about it
     allowedVersions:
-      vite: 1.4.0
+      vite: 8.3.8001
   ```
-  VERIFY on the first single-app project: these settings are proven in the multi-package
-  Bouncer repo (module 8.5), not yet in a single-app repo.
+  VERIFY on the first pnpm project at Void 1.12.2: these settings are proven at Void
+  1.4.0 in the multi-package Bouncer repo (module 8.5). The 1.12.2 versions are proven
+  only with npm (Postarella). Void 1.12.2 declares `vite: ^8.0.0` as a peer, which the
+  8.3.8001 core satisfies, so `peerDependencyRules` may no longer be needed. The esbuild
+  override is proven only with npm (Hoard); check it with `pnpm why esbuild`.
 
 `package.json` scripts (single app; in a multi-package repo these go in each app):
 
@@ -146,17 +160,18 @@ import { defineConfig } from "vite-plus";
 import { voidPlugin } from "void";
 import { voidSvelte } from "@void/svelte/plugin";
 
-// Loading the Void plugins under Vitest starts a second dev server and fails.
-const isUnitTest = process.env.VITEST === "true";
-
 export default defineConfig({
-  plugins: isUnitTest ? [] : [voidPlugin(), voidSvelte()],
+  plugins: [voidPlugin(), voidSvelte()],
   fmt: { ignorePatterns: ["LICENSE.md", "AGENTS.md", "db/migrations/**", "dist/**"] },
   // `vp check` type-checks .ts files only when both options are on.
   lint: { options: { typeAware: true, typeCheck: true } },
   test: { include: ["test/**/*.test.ts"] },
 });
 ```
+
+Before Void 1.8.0 the Void plugins had to be skipped under Vitest
+(`process.env.VITEST === "true"`). Void 1.8.0 fixed that (void#762); remove the switch
+when upgrading.
 
 ## 6. Code style
 
@@ -165,7 +180,7 @@ export default defineConfig({
 - Product theming (names, playful copy) lives in UI copy and docs only. Code uses plain
   names. Keep a vocabulary table in the SPEC mapping theme words to code names.
 - Wrap any use of an undocumented framework internal in one file with a loud error and
-  a comment linking the upstream issue (example: `server/void-auth.ts`).
+  a comment linking the upstream issue.
 - Tests import from `vite-plus/test`. Unit tests cover plain functions; anything needing
   the running app goes in a smoke script under `scripts/`.
 - Tests never call real third-party services by default. Mock `fetch`.
@@ -174,20 +189,22 @@ export default defineConfig({
 
 Every project carries the same doc set. The agent reads them in this order.
 
-| File                 | Role                                                                                            |
-| -------------------- | ----------------------------------------------------------------------------------------------- |
-| `AGENTS.md`          | Session rules for coding agents (copy from Postarella, change the names)                        |
-| `docs/SPEC.md`       | Stable contract: goals, non-goals, principles, stack, architecture, open decisions              |
+| File                 | Role                                                                                      |
+| -------------------- | ----------------------------------------------------------------------------------------- |
+| `AGENTS.md`          | Session rules for coding agents (copy from this folder, change the names)                 |
+| `docs/SPEC.md`       | Stable contract: goals, non-goals, principles, stack, architecture, open decisions        |
 | `docs/roadmap/vN.md` | Milestones with checklists. M0 is a foundation that proves the stack end to end, deployed |
-| `docs/DECISIONS.md`  | One dated line per non-obvious choice, newest at the bottom                                     |
-| `docs/TODO.md`       | Open work flagged **[Agent]** or **[Operator]**                                                 |
-| `docs/REFERENCES.md` | Docs and upstream issues behind the spec                                                        |
-| `docs/ISSUES.md`     | Upstream bugs being tracked                                                                     |
-| `docs/TECH_STACK.md` | This file                                                                                       |
+| `docs/DECISIONS.md`  | One dated line per non-obvious choice, newest at the bottom                               |
+| `docs/TODO.md`       | Open work flagged **[Agent]** or **[Operator]**                                           |
+| `docs/REFERENCES.md` | Docs and upstream issues behind the spec                                                  |
+| `docs/ISSUES.md`     | Upstream bugs being tracked                                                               |
+| `docs/TECH_STACK.md` | This file                                                                                 |
 
 Upgrade policy: upgrade dependencies deliberately, one at a time where practical, with a
-DECISIONS entry listing what was checked (`vp check`, `vp test`, `vp build`, and the dev
-requests that matter). Remove workarounds the upgrade makes unnecessary.
+DECISIONS entry listing what was checked (`vp check`, `vp test`, `vp build`, a fresh
+clone install, and the dev requests that matter). Remove workarounds the upgrade makes
+unnecessary. When an upgrade skips several Void minors, regenerate the lockfile (trap
+9.27).
 
 ## 8. Optional modules
 
@@ -198,13 +215,16 @@ other company apps, use module 8.7 instead and do not add this module.
 
 - `auth.ts` with `defineAuth`. Native Void apps only. Spread `defaults` explicitly; Void
   does not deep merge.
-- Plugin tables must appear in `void db generate` output.
-- Plugin versions must match the Better Auth version Void bundles (`1.7.18` at
-  Void 1.4.0; Void requires `^1.7.11`).
+- Plugin tables must appear in `void db generate` output. Indexes Void's generated
+  schema cannot express need a hand-written migration (trap 9.30).
+- Better Auth and its plugins share one exact version, so pnpm keeps one copy that Void
+  also uses. Track the latest stable release that Void's range accepts (`1.7.29`; Void
+  1.12.2 requires `^1.7.27`). A release outside that range needs a Void upgrade first.
+  Read the release notes for "action required" items on each raise.
 - Closed sign-up (single-owner or invite-only apps): a
   `databaseHooks.user.create.before` hook that throws `APIError` when the new user is
   not allowed (a user already exists, or no invite matches). It covers every sign-up
-  path. Test it.
+  path, including OAuth sign-up. Test it.
 - Do not rely on Better Auth's session cookie cache when other apps check sessions
   against this server; a logged-out user could still pass until the cache expires.
 - VERIFY per project: extra plugins (API key, organization, OAuth provider) and
@@ -212,8 +232,8 @@ other company apps, use module 8.7 instead and do not add this module.
   need a custom domain, because `workers.dev` is on the Public Suffix List.
 - Rate limits: keep the defaults, and set `rateLimit: { storage: "database" }` so all
   Worker instances share one count. Void only rate limits deployed requests.
-- Routes that need the auth instance itself go through one wrapper around
-  `c.get("__voidAuth")` until Void ships a public accessor (void#661).
+- Routes and pages that need the auth instance itself call `getAuth(c)` from
+  `void/auth` (Void 1.7.0 and later, void#661). Do not read `c.get("__voidAuth")`.
 
 ### 8.2 Remote MCP server
 
@@ -230,16 +250,21 @@ other company apps, use module 8.7 instead and do not add this module.
   works without config.
 - Needs `global_fetch_strictly_public` (see 9.1).
 - Keep a manual end-to-end script (`scripts/smoke-mcp-oauth.ts`) that walks the whole
-  OAuth flow against a running server.
+  OAuth flow against a running server. Node's `fetch` changes some OAuth answers
+  (trap 9.26).
 
-### 8.3 Storage, scheduling, queues
+### 8.3 Storage, scheduling, queues, rooms
 
 - Files: R2 via `void/storage`. Never pass large files through a Worker request body.
 - Scheduling: Void `crons/` (`export const cron = "..."` + `defineScheduled`). Test with
   the local trigger endpoint `/__void/scheduled`.
-- Queues: Void `queues/`. Void configures no dead-letter queue. Test with `/__void/queue`.
+- Queues: Void `queues/`. Void configures no dead-letter queue (trap 9.9). Test with
+  `/__void/queue`.
 - Reads that decide what work to do must use the D1 primary
   (`withSession("first-primary")`), because Void turns on read replication.
+- WebSocket rooms: reach a room from a route, auth hook, queue consumer or cron with
+  `getRoom()` from `void/ws/server` (documented at Void 1.12.2; earlier versions had no
+  public way). Per-connection state: trap 9.11.
 
 ### 8.4 Sandboxes (containers)
 
@@ -257,7 +282,8 @@ Source: `node_modules/void/docs/guide/sandboxes.md` and `reference/config.md` (`
   does. IDs are 1 to 63 characters and each ID is its own isolated container. Use one ID
   per unit of work when work must not share state.
 - Options: `enableInternet` (default `false`, keep it off unless needed),
-  `inactivityTimeoutMs` (default 10 minutes, maximum 6 hours), `labels`.
+  `inactivityTimeoutMs` (default 10 minutes, maximum 6 hours), `labels`. Internet
+  access and labels take effect on the next container start.
 - Commands are an executable plus an argument array: `sandbox.run(['tool', '--flag', x])`.
   Never wrap user input in `['sh', '-c', ...]`.
 - Always await `run()` or `exec()` then `process.output()`. Unattended background
@@ -277,10 +303,10 @@ Source: `node_modules/void/docs/guide/sandboxes.md` and `reference/config.md` (`
 - Keep the image in a top-level `container/` folder with its own `package.json`,
   outside the Void app build.
 - The image's final stage must copy the helper that matches Void's Sandbox SDK and must
-  not run a server. At Void 1.4.0:
+  not run a server. At Void 1.12.2:
   ```dockerfile
   FROM node:26.12.1-trixie-slim
-  COPY --from=docker.io/cloudflare/sandbox:1.0.2 /usr/local/bin/sandbox-shim /usr/local/bin/sandbox-shim
+  COPY --from=docker.io/cloudflare/sandbox:1.0.3 /usr/local/bin/sandbox-shim /usr/local/bin/sandbox-shim
   WORKDIR /workspace
   CMD ["sleep", "infinity"]
   ```
@@ -296,7 +322,8 @@ Use when one repo holds several packages, such as shared libraries plus the apps
 use them. The pnpm setup from section 5 applies; this module adds workspaces.
 
 Proven in the Bouncer repo on 2026-11-07 with pnpm `12.16.1`, Void `1.4.0`, Vite+
-`1.4.0`, on Windows. Copy its root files as the starting point.
+`1.4.0`, on Windows. Copy its root files as the starting point, then raise the versions
+to section 3.
 
 - Layout:
   ```
@@ -325,11 +352,11 @@ Proven in the Bouncer repo on 2026-11-07 with pnpm `12.16.1`, Void `1.4.0`, Vite
   The generated Void tsconfig only adds route types, so the strict settings must come
   from the base.
 - Each app keeps its own `void.config.ts`, `vite.config.ts`, `tsconfig.json` and
-  `void.lock.json`, and deploys from its own folder with `pnpm run deploy` (trap 9.19).
+  `void.lock.json`, and deploys from its own folder with `pnpm run deploy` (trap 9.17).
 - Void writes a `.gitignore` into each app on first run. Delete it; the root one covers it.
 - Two Void apps running at once need different dev ports and Worker inspector ports
-  (trap 9.20).
-- Test CI changes from a fresh clone first (trap 9.25).
+  (trap 9.18).
+- Test CI changes from a fresh clone first (trap 9.23).
 
 ### 8.6 Library packages
 
@@ -389,14 +416,18 @@ repo's `docs/SPEC.md`.
    extensions and `allowImportingTsExtensions`.
 4. **`svelte-check` does not support TypeScript 7.** `.svelte` files are not type-checked.
    Keep logic in `.ts` files so it is checked; revisit when `svelte-check` catches up.
-5. **Vitest fails with the Void plugins loaded.** Skip them when `VITEST === "true"`.
-6. **Undocumented internals** (`__voidAuth`) can change on any Void upgrade. Recheck on
-   every upgrade.
+5. **Node version.** Void 1.12 needs Node `^24.22.0 || >=26.12.0`; `void prepare` exits on
+   Node 25. Use Node 26 LTS (or 24 LTS) locally and in CI. On Windows, an old system
+   Node can still win on `PATH` in shells that do not load nvm; check `node -v`.
+6. **Undocumented internals can change on any Void upgrade.** Recheck every one on each
+   upgrade (for example `VOID_INSPECTOR_PORT`, trap 9.18, still present at 1.12.2). The
+   old `__voidAuth` read is replaced by the public `getAuth(c)` (8.1).
 7. **Deploy problems:** read `void project logs` before guessing. It is a live tail
    only, so store anything needed later (job errors, command stderr) in D1 or R2.
 8. **Sandbox shim version drift.** A custom sandbox image must copy the `sandbox-shim`
-   that matches Void's Sandbox SDK. A Void upgrade can bump that version. Compare the
-   project Dockerfile with `node_modules/void/sandbox.Dockerfile` on every upgrade.
+   that matches Void's Sandbox SDK. A Void upgrade can bump that version (1.0.2 at Void
+   1.4.0, 1.0.3 at 1.12.2). Compare the project Dockerfile with
+   `node_modules/void/sandbox.Dockerfile` on every upgrade.
 9. **Void queues have no dead-letter queue.** Cloudflare deletes messages that run out
    of retries. Keep job state in D1 and sweep stuck jobs with a cron, or add a
    dead-letter queue under `cloudflare` in `void.config.ts`.
@@ -406,9 +437,7 @@ repo's `docs/SPEC.md`.
 11. **Void room per-connection state is `serializeAttachment()`.** `ctx.connection.setState()`
     survives hibernation, is lost when the socket closes, and is limited to 16 KB.
     Source: `node_modules/void/dist/runtime/ws-server.mjs` (Void 1.4.0).
-12. **No public way to reach a Void room from server code.** The runtime uses an internal
-    binding name (`void info --json` shows it). Wrap any use in one file with a loud error.
-14. **Run the first `void deploy` and every `void secret` command in a separate terminal,
+12. **Run the first `void deploy` and every `void secret` command in a separate terminal,
     never through Claude Code's `!` mode.** These commands ask yes/no questions that `!`
     cannot answer. An interrupted `void secret sync` can leave an empty placeholder
     Worker with no secrets, and the first `void deploy` then fails with "Could not verify
@@ -416,53 +445,95 @@ repo's `docs/SPEC.md`.
     `wrangler delete --name <worker> --config .void-wrangler.jsonc`), set the secrets
     again in a real terminal, check them with `void secret list`, then deploy. Claude
     Code's own permission rules also block it from writing secrets, which is correct.
-15. **Void infers bindings only from scanned folders** (`routes/`, `crons/`, `src/`,
-    `pages/`, `queues/`, `middleware/`, `email/`), not `server/`. A `void/ai` import that
-    only lives in `server/` gives "ai: Not available" at runtime. Fix: name the binding in
-    `void.config.ts` with `inference: { bindings: { ai: true } }`. (Found in Spike T,
-    2026-11-08.) Related: a second `pnpm run dev` moves to port 5174 when an old dev
-    server still holds 5173, so check the port before sending test requests (see 9.20).
-16. **`void project logs` and `wrangler tail` need the account when the login sees more
+13. **Void infers bindings only from scanned folders.** Native apps scan `routes/`,
+    `middleware/`, `queues/`, `pages/`, `crons/`, `email/` and `src/`, not `server/`
+    (still true at 1.12.2). A `void/ai` import that only lives in `server/` gives "ai:
+    Not available" at runtime. Fix: name the binding in `void.config.ts` with
+    `inference: { bindings: { ai: true } }`. `.svelte` files are not scanned either.
+    Related: a second `pnpm run dev` moves to port 5174 when an old dev server still
+    holds 5173, so check the port before sending test requests (see 9.18).
+14. **`void project logs` and `wrangler tail` need the account when the login sees more
     than one.** `void project logs` is a live tail only (`--range` is ignored for direct
     Cloudflare deploys), and with two accounts it can stream nothing without an error.
     `wrangler tail` fails with "More than one account available". Fix:
     `CLOUDFLARE_ACCOUNT_ID=<id> npx wrangler tail <worker> --format pretty`, which shows
-    cron runs with their `console.log` lines. (Found in Spike T, 2026-11-08.)
-17. **pnpm blocks dependency build scripts.** Install scripts of dependencies do not run
+    cron runs with their `console.log` lines.
+15. **pnpm blocks dependency build scripts.** Install scripts of dependencies do not run
     unless listed under `allowBuilds` in `pnpm-workspace.yaml` (pnpm 12). Void needs
     `esbuild`, `sharp` and `workerd` allowed and `better-sqlite3` set to `false`. The
     workspaces' own `postinstall` (`void prepare`) always runs. pnpm 12 also reports
     "Agent skills awaiting approval: void"; that is optional and unrelated to builds.
-18. **pnpm's strict `node_modules`.** A package can only import what it declares. A tool
+16. **pnpm's strict `node_modules`.** A package can only import what it declares. A tool
     that relies on undeclared (hoisted) packages fails under pnpm and works under npm.
     Fix it by declaring the dependency, not by turning on hoisting. Void 1.4.0 and
     Vite+ 1.4.0 had no such problems.
-19. **`pnpm deploy` is a pnpm command, not your script.** It copies a workspace package
+17. **`pnpm deploy` is a pnpm command, not your script.** It copies a workspace package
     somewhere else. Run the app's script with `pnpm run deploy` (or `void deploy` inside
     the app folder).
-20. **Two Void dev servers fight over ports.** Both default to dev port 5173 and Worker
+18. **Two Void dev servers fight over ports.** Both default to dev port 5173 and Worker
     inspector port 9229, then race for 9230, and one crashes with `EADDRINUSE`. Give
     each app a fixed `server.port` with `strictPort: true`, and set
     `process.env.VOID_INSPECTOR_PORT ??= "<port>"` at the top of its `vite.config.ts`.
-    That variable is undocumented in Void 1.4.0, so recheck on upgrades. Port 5173 is
-    also a common default for other tools (for example a WSL relay), so pick other ports.
-21. **A failed Void page action answers 200, not 4xx.** A `ValidationError` re-renders the
+    That variable is undocumented (still at Void 1.12.2), so recheck on upgrades. Port
+    5173 is also a common default for other tools (for example a WSL relay), so pick
+    other ports.
+19. **A failed Void page action answers 200, not 4xx.** A `ValidationError` re-renders the
     page with status 200 and puts the field errors in the `__VOID_PAGE_DATA__` JSON
     (`errors`), even for a JSON request. Smoke scripts must read the errors, not the
     status (Void 1.4.0).
-22. **Better Auth invitations need a verified email.** `listUserInvitations` refuses any
+20. **Better Auth invitations need a verified email.** `listUserInvitations` refuses any
     session whose `emailVerified` is false (`EMAIL_VERIFICATION_REQUIRED_FOR_INVITATION`),
     with no option to turn it off (Better Auth 1.7.18). Without email sending, nothing
     marks users verified unless the server does it (Bouncer DECISIONS, 2026-11-08).
-23. **Void dev reads only `.env`.** Variables from the shell's environment never reach the
-    dev Worker, by design (Void 1.4.0, `src/shared/dotenv.ts`). To try other values
-    locally, edit `.env` and restart `vp dev`.
-24. **`void secret put` can block the next deploy.** Each secret change creates a live
-    Worker version without Void's metadata. If `void.config.ts` leaves `workers_dev`,
-    `preview_urls` or `routes` unset, Void wants to copy them from the live version,
-    cannot, and stops with "dashboard-managed routes or visibility" before uploading
-    (Void 1.4.0). State all three under `cloudflare:` in `void.config.ts`.
-25. **Check CI changes from a fresh clone.** Ignored folders such as `.void/` hide
+21. **Void dev reads one root `.env`.** Other dotenv files (`.env.local`, `.env.example`,
+    `.dev.vars*`) are not supported. At Void 1.4.0, shell variables never reached the dev
+    Worker (`src/shared/dotenv.ts`); the Void 1.12.2 docs say shell values now override
+    `.env`. VERIFY on 1.12.2; until then, edit `.env` and restart `vp dev` to try other
+    values.
+22. **State the Worker traffic settings in `void.config.ts`.** Set `workers_dev`,
+    `preview_urls` and `routes` under `cloudflare:`. Without them:
+    - a first deploy can leave the workers.dev URL off, so every request gets Cloudflare
+      error 1042 while the deploy still reports success (Void 1.6.2, Hoard);
+    - each `void secret put` creates a live Worker version without Void's metadata, and
+      the next deploy stops with "dashboard-managed routes or visibility" before
+      uploading (Void 1.4.0, Bouncer).
+23. **Check CI changes from a fresh clone.** Ignored folders such as `.void/` hide
     problems that only show up on a clean checkout (Bouncer `docs/ISSUES.md`). Before
     pushing a change to install or build, clone the repo to a temporary folder and run
-    `pnpm install --frozen-lockfile`, `pnpm check`, `pnpm test` and `pnpm build`.
+    `pnpm install --frozen-lockfile`, `pnpm check`, `pnpm test` and `pnpm build`. Void
+    1.6.1 fixed `void prepare` on fresh clones, so CI no longer needs a placeholder
+    `.void/tsconfig.json`.
+24. **Do not `source` a `.env` file in bash.** Void's dotenv reader takes values
+    literally, but bash expands `$` in them (`$$` becomes the shell's process id), so a
+    script given those values sends a different password or token than the server reads.
+    In Node, use `process.loadEnvFile(".env")`.
+25. **Void `withValidator` reads JSON only.** A native HTML form post
+    (`application/x-www-form-urlencoded`) gets `400 Invalid JSON body`. Read such forms
+    with `c.req.parseBody()` and validate them with zod yourself. Native forms are needed
+    when the last redirect goes to another origin, because Void's client uses `fetch`,
+    which cannot follow it (Void 1.4.0).
+26. **Node's `fetch` always sends `Sec-Fetch-Mode: cors`**, and overrides a value set by
+    the script. Better Auth's OAuth provider then answers redirects with
+    `{ redirect, url }` JSON instead of a 302. Smoke scripts must accept both; browsers
+    navigating get the 302.
+27. **Upgrading Void across several minors leaves stale transitive pins.** The old
+    lockfile can pin versions (better-call, vitest) that conflict with the new peers.
+    Regenerate the lockfile from scratch and record it in `docs/DECISIONS.md`
+    (Postarella, 1.4.0 to 1.12.2).
+28. **drizzle-kit brings an old esbuild.** Through `@esbuild-kit/esm-loader` it still
+    installs esbuild `0.18.20` at Void 1.12.2, which `audit` flags. Override it (section 5)
+    and drop the override once drizzle-kit stops depending on `@esbuild-kit`. Check at
+    each Void upgrade.
+29. **`getOAuthState()` can return null inside Better Auth database hooks** under Void's
+    dev server, even on the OAuth callback (Better Auth 1.7.29, Bouncer 2026-12-01). The
+    likely cause is a second copy of Better Auth's request-state module. Do not depend on
+    `additionalData` reaching `databaseHooks`; carry the value in a short-lived HttpOnly
+    cookie instead.
+30. **Void's generated schema cannot state every index on a Better Auth table** (for
+    example a two-column unique index on `account (providerId, accountId)`). Write that
+    migration by hand. `void db generate` afterwards reports no changes, so it neither
+    repeats nor drops the index (Bouncer 2026-12-01).
+31. **Void cannot deploy an Artifacts binding to a Worker with secrets.** `vp dev` works,
+    but deploy stops with "Cloudflare binding ARTIFACTS cannot be uploaded with pinned
+    secrets" (Void 1.6.2, Hoard). Use the Artifacts REST API instead. VERIFY whether a
+    later Void fixed it.

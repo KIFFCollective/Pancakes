@@ -1,14 +1,16 @@
-# pnpm settings for a Full Stack Cloudflare project (STACK.md section 5).
-# A multi-package repo also lists its workspaces here (STACK.md module 8.5):
+# pnpm settings for a Full Stack Cloudflare project (TECH_STACK.md section 5).
+# A multi-package repo also lists its workspaces here (TECH_STACK.md module 8.5):
 # packages:
 #   - packages/*
 #   - apps/*
 
-# Vite+ replaces Vite with its own core build.
 overrides:
-  vite: npm:@voidzero-dev/vite-plus-core@1.4.0
+  # Vite+ replaces Vite with its own core build.
+  vite: npm:@voidzero-dev/vite-plus-core@8.3.8001
+  # drizzle-kit (through Void) pulls an old esbuild via @esbuild-kit (TECH_STACK.md trap 9.28).
+  "@esbuild-kit/core-utils>esbuild": 0.28.2
 
-# pnpm 12 runs dependency install scripts only when listed here (STACK.md trap 9.17).
+# pnpm 12 runs dependency install scripts only when listed here (TECH_STACK.md trap 9.15).
 allowBuilds:
   esbuild: true
   sharp: true
@@ -16,6 +18,7 @@ allowBuilds:
   better-sqlite3: false
 
 # The vite override above is intended, so do not warn about the peer version.
+# VERIFY: Void 1.12.2 accepts vite ^8.0.0, so this may no longer be needed.
 peerDependencyRules:
   allowedVersions:
-    vite: 1.4.0
+    vite: 8.3.8001
