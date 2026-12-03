@@ -22,6 +22,9 @@ If the maintainer says "get started", read `docs/roadmap/v1.md` and see where we
 - One milestone per session. Do not build ahead.
 - Before writing code, restate the plan in under 10 lines and list the VERIFY items
   you will check. Wait for a go-ahead if a decision from SPEC section 15 is involved.
+- Use the latest release of every dependency that works with the project, with caret
+  ranges. Never pin a version without a reason recorded in `docs/DECISIONS.md` and an
+  [Agent] TODO to lift it (TECH_STACK section 3, version policy).
 - Read the relevant Void guide page (https://void.cloud/guide/, or the version-matched
   copy in `node_modules/void/docs/`) before using any Void feature. If the docs and
   SPEC disagree, trust the docs and report the difference.

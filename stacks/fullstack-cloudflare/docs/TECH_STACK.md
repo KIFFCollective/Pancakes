@@ -5,7 +5,9 @@ A reusable description of KIFF's standard Full Stack Cloudflare setup.
 Last checked: 2026-12-02. Versions in section 3 come from Postarella's Void `1.12.2`
 upgrade (2026-12-01, single app, npm) and Bouncer (pnpm workspaces, Better Auth
 `1.7.29`). The section 5 pnpm settings were proven at those versions on 2026-12-02 in a
-sample single app (install, `check`, `test`, `build`, `db generate`, `vp dev`). Items
+sample single app (install, `check`, `test`, `build`, `db generate`, `vp dev`), and
+again with caret ranges and no `save-exact`. Versions are the last ones verified
+together, not pins (see the version policy under section 3). Items
 still marked VERIFY are not yet proven. Release notes of every listed component were
 read on 2026-12-02 (Void 1.5 to 1.12, Vite+ 1.5 to 1.8, hono, Better Auth 1.7.19 to
 1.7.29, MCP SDK 2.4.0, pnpm 12.17 to 12.26, Svelte 5.58 to 5.60, svelte-check).
@@ -40,16 +42,16 @@ read on 2026-12-02 (Void 1.5 to 1.12, Vite+ 1.5 to 1.8, hono, Better Auth 1.7.19
 
 ## 3. Core stack
 
-| Concern         | Choice                                                       | Minimum Version | Notes                                                                                          |
+| Concern         | Choice                                                       | Last verified   | Notes                                                                                          |
 | --------------- | ------------------------------------------------------------ | --------------- | ---------------------------------------------------------------------------------------------- |
 | Runtime         | Cloudflare Workers                                           | n/a             | Deployed to the owner's own Cloudflare account                                                 |
 | Node.js         | Node 26 LTS (or 24 LTS) locally and in CI                    | `26.12.0`       | Void 1.12 needs `^24.22.0 \|\| >=26.12.0`. Node 25 is refused (trap 9.5)                       |
 | App framework   | Void, native app mode (not framework mode)                   | `1.12.2`        | https://void.cloud/guide/ . Version-matched docs in `node_modules/void/docs/`                  |
 | Package manager | pnpm, for every project                                      | `12.16.1`       | See section 5                                                                                  |
-| Toolchain       | Vite+ (`vite-plus`, `vp` CLI): Vite, Vitest, Oxlint, Oxfmt   | `1.8.0`         | `vite` is overridden in `pnpm-workspace.yaml` to `npm:@voidzero-dev/vite-plus-core@8.3.8001`   |
+| Toolchain       | Vite+ (`vite-plus`, `vp` CLI): Vite, Vitest, Oxlint, Oxfmt   | `1.8.0`         | `vite` is overridden in `pnpm-workspace.yaml` to `npm:@voidzero-dev/vite-plus-core@^8.3.8001`  |
 | Language        | TypeScript 7, strict                                         | `7.0.2`         | Type-checked by `vp check` (`.ts` files only, see 9.4)                                         |
 | UI              | Svelte 5 through Void pages (`@void/svelte`, `voidSvelte()`) | `5.57.2`        | `@void/svelte` matches the Void version. Server-rendered loaders and actions first. No React, no UI kits, no client state libraries |
-| Server routes   | Void `routes/` (Hono underneath)                             | hono `4.13.19`  | Void 1.12.2 pins hono to `>=4.13.19 <4.13.20`, so the 4.13.20 to 4.13.23 hardening and security releases wait for a Void release (see 9.33). Handlers may return a raw `Response` |
+| Server routes   | Void `routes/` (Hono underneath)                             | hono `4.13.19`  | Do not add hono as a direct dependency (trap 9.33). Void 1.12.2 holds hono at `>=4.13.19 <4.13.20`, so the 4.13.20 to 4.13.23 hardening and security releases wait for a Void release (see 9.33). Handlers may return a raw `Response` |
 | Validation      | `zod`                                                        | `4.6.7`         | Env, forms, and tool inputs                                                                    |
 | Database        | D1 + Drizzle via `void/db`                                   | via Void        | Migrations from `void db generate`, committed                                                  |
 | IDs             | UUID v7                                                      | n/a             | Workers only has `crypto.randomUUID()` (v4). Ask before adding a package                       |
@@ -57,6 +59,21 @@ read on 2026-12-02 (Void 1.5 to 1.12, Vite+ 1.5 to 1.8, hono, Better Auth 1.7.19
 | Secrets         | `env.ts` + `void secret put`                                 | n/a             | Never committed, never logged. Local dev values: module 8.8                                    |
 | Deploy          | `void deploy`                                                | n/a             | Commit `void.lock.json`. Debug deploys with `void project logs`                                |
 | Versioning      | Semantic Versioning, first release `0.1.0`                   | n/a             | Until `1.0.0`, minor versions may break things                                                 |
+
+**Version policy: the latest release that works.** These tools are new and release
+often, so every project stays on the newest release of each dependency that works with
+it. The versions above are the last ones verified together. Treat them as a floor, not a
+target: start a new project on the latest releases, not on these.
+
+- Declare dependencies with caret ranges (`^1.8.0`), which is what `pnpm add` writes.
+  Do not use `save-exact` or exact versions. `pnpm-lock.yaml` records what is installed.
+- Move forward often with `pnpm update --latest` (section 5), then run the upgrade
+  checks in section 7.
+- Hold a package back only when a newer release breaks the project. Then give only that
+  package an exact version or a narrow range, record why in `docs/DECISIONS.md`, and add
+  an **[Agent]** TODO to lift the hold. Current holds: TypeScript 6 for svelte-check
+  (trap 9.4, not adopted) and Void's own hono range (trap 9.33).
+- When a project verifies newer versions than this file lists, update this file.
 
 All of the above are MIT or Apache-2.0, so they are compatible with AGPL-3.0 projects.
 Check each new dependency's license before adding it.
@@ -100,7 +117,6 @@ only the marked parts. Postarella and Hoard still use npm, so do not take
 
 | File                  | What it does                                                                 | Adjust                                  |
 | --------------------- | ---------------------------------------------------------------------------- | --------------------------------------- |
-| `.npmrc`              | `save-exact=true` (pnpm reads `.npmrc` too)                                  | nothing                                 |
 | `pnpm-workspace.yaml` | overrides and `allowBuilds` (see below)                                      | `packages` (multi-package repos only)   |
 | `.editorconfig`       | UTF-8, LF, two-space indent; Markdown keeps trailing spaces                  | nothing                                 |
 | `.gitattributes`      | `* text=auto eol=lf`, binaries marked, lockfile and migration meta generated | nothing                                 |
@@ -113,29 +129,33 @@ Every project uses pnpm, single apps and multi-package repos alike. Commit
 `pnpm-lock.yaml`; there is no `package-lock.json`. Older projects on npm can stay on what
 works until they are upgraded.
 
-- Set the pnpm version with `"packageManager": "pnpm@12.16.1"` in the root
-  `package.json`. Node 25 and later have no Corepack, so install pnpm directly
-  (`npm install -g pnpm@12.16.1`; this is the only `npm` command a project needs). In
-  CI, `pnpm/action-setup` reads `packageManager`.
-- Install with `pnpm install`, add dependencies with `pnpm add <name>`, list newer
-  releases with `pnpm outdated` (`-r` in a multi-package repo), and run scripts
+- Install pnpm directly, since Node 25 and later have no Corepack:
+  `npm install -g pnpm@latest` (this is the only `npm` command a project needs). Keep it
+  current with `pnpm self-update`. The root `package.json` records it in
+  `"packageManager": "pnpm@<version>"`, which must be exact; update it along with pnpm.
+  In CI, `pnpm/action-setup` reads it.
+- Install with `pnpm install`, add dependencies with `pnpm add <name>`, see newer
+  releases with `pnpm outdated`, move to them with `pnpm update --latest` (`-r` in a
+  multi-package repo for both), and run scripts
   with `pnpm run <script>` (trap 9.17). CI installs with
   `pnpm install --frozen-lockfile`.
 - `pnpm-workspace.yaml` holds the settings npm would keep in `package.json`. A single
   app needs it too, without a `packages` list:
   ```yaml
   overrides:
-    vite: npm:@voidzero-dev/vite-plus-core@8.3.8001
+    vite: npm:@voidzero-dev/vite-plus-core@^8.3.8001
     # drizzle-kit (through Void) pulls an old esbuild via @esbuild-kit (trap 9.28)
-    "@esbuild-kit/core-utils>esbuild": 0.28.2
+    "@esbuild-kit/core-utils>esbuild": ^0.28.2
   allowBuilds: # see trap 9.15
     esbuild: true
     sharp: true
     workerd: true
     better-sqlite3: false
   ```
-  Proven on 2026-12-02 in a sample single app with pnpm `12.16.1` and the section 3
-  versions. `pnpm why esbuild` shows no `0.18.20` left, and `pnpm peers check` reports
+  Proven on 2026-12-02 in a sample single app with pnpm `12.16.1`, first with the
+  section 3 versions and then with caret ranges everywhere (install, `check`, `test`,
+  `build`). The overrides take ranges too; raise their floor when Vite+ moves to a new
+  core. `pnpm why esbuild` shows no `0.18.20` left, and `pnpm peers check` reports
   no issues. The `peerDependencyRules` block from Void 1.4.0 is no longer needed,
   because Void 1.12.2 accepts `vite: ^8.0.0` and the 8.3.8001 core satisfies it. On
   Windows, keep the project path short (trap 9.32).
@@ -203,8 +223,8 @@ Every project carries the same doc set. The agent reads them in this order.
 | `docs/ISSUES.md`     | Upstream bugs being tracked                                                               |
 | `docs/TECH_STACK.md` | This file                                                                                 |
 
-Upgrade policy: upgrade dependencies deliberately, one at a time where practical, with a
-DECISIONS entry listing what was checked (`vp check`, `vp test`, `vp build`, a fresh
+Upgrade policy: stay on the latest release that works (section 3). Upgrade often, one
+at a time where practical when something breaks, with a DECISIONS entry listing what was checked (`vp check`, `vp test`, `vp build`, a fresh
 clone install, and the dev requests that matter). Remove workarounds the upgrade makes
 unnecessary. When an upgrade skips several Void minors, regenerate the lockfile (trap
 9.27). If a new release breaks something, record why the package is held back and add an
@@ -221,8 +241,9 @@ other company apps, use module 8.7 instead and do not add this module.
   does not deep merge.
 - Plugin tables must appear in `void db generate` output. Indexes Void's generated
   schema cannot express need a hand-written migration (trap 9.30).
-- Better Auth and its plugins share one exact version, so pnpm keeps one copy that Void
-  also uses. Track the latest stable release that Void's range accepts (`1.7.29`; Void
+- Better Auth and its plugins must resolve to the same version as Void's copy, so pnpm
+  keeps one (`pnpm why better-auth` shows a single version). Track the latest stable
+  release that Void's range accepts (`1.7.29`; Void
   1.12.2 requires `^1.7.27`). A release outside that range needs a Void upgrade first.
   Read the release notes for "action required" items on each raise.
 - Closed sign-up (single-owner or invite-only apps): a
@@ -347,15 +368,14 @@ Use when one repo holds several packages, such as shared libraries plus the apps
 use them. The pnpm setup from section 5 applies; this module adds workspaces.
 
 Proven in the Bouncer repo on 2026-11-07 with pnpm `12.16.1`, Void `1.4.0`, Vite+
-`1.4.0`, on Windows. Copy its root files as the starting point, then raise the versions
-to section 3.
+`1.4.0`, on Windows. Copy its root files as the starting point, then move every package
+to its latest release (section 3 version policy).
 
 - Layout:
   ```
   pnpm-workspace.yaml    packages, overrides, allowBuilds
   package.json           "private": true, "packageManager", root scripts that fan out
   tsconfig.base.json     strict settings every workspace extends
-  .npmrc                 save-exact=true
   packages/<name>/       libraries (module 8.6)
   apps/<name>/           Void apps, each with the section 4 layout
   ```
@@ -453,7 +473,7 @@ Do not use `varlock-wrangler` or Varlock's deploy features; Void owns deploys.
 
 **Project setup**
 
-- `pnpm add -D varlock@1.25.0`.
+- `pnpm add -D varlock`.
 - The schema lives at `env/.env.schema`, not the repo root. Void 1.12.2 refuses to start
   with a root `.env.schema` ("void/env supports one local file: .env").
 - `package.json`:
@@ -505,7 +525,7 @@ INFISICAL_CLIENT_SECRET=
 STRIPE_TEST_KEY=infisical()
 ```
 
-- `pnpm add -D @varlock/infisical-plugin@2.1.3`.
+- `pnpm add -D @varlock/infisical-plugin`.
 - `projectId` must be quoted. Unquoted, the plugin fails with "Project ID and environment
   must be configured".
 - `infisical()` reads the key with the item's own name. `infisical("NAME", "/path")` is
@@ -565,7 +585,7 @@ infisical secrets delete NAME --type shared --env dev --projectId <id> --path / 
 4. **`vp check` does not type-check `.svelte` files.** Keep logic in `.ts` files so it is
    checked. `svelte-check` 4.7.9 can now check them with TypeScript 7 through `--tsgo`,
    but it needs TypeScript 6 installed as `typescript` and TypeScript 7 under an alias:
-   `pnpm add -D svelte-check typescript@~6 "@typescript/native@npm:typescript@7.0.2"`,
+   `pnpm add -D svelte-check typescript@~6 "@typescript/native@npm:typescript@^7"`,
    then `svelte-check --tsgo`. Tried on 2026-12-02: it found a planted type error in a
    `.svelte` file, and `vp check`, `vp test` and `vp build` still passed (Vite+ checks with
    its own bundled tsrs). Not adopted yet: it adds two dev dependencies and puts
@@ -715,7 +735,10 @@ infisical secrets delete NAME --type shared --env dev --projectId <id> --path / 
     with arbitrary method names (HTTP/2 on Node or `hono/method-override`), `except()`
     in `hono/combine` with constrained parameters, and Bun behind a proxy; none matches
     this stack's defaults. Take the new hono when Void releases it, and do not override
-    Void's pin. Recheck the pin on every Void upgrade.
+    Void's range. Recheck it on every Void upgrade. Do not list hono in `package.json`
+    unless code imports it: a caret range then installs a second, newer copy beside
+    Void's (seen on 2026-12-02: 4.13.23 next to 4.13.19). If code must import it, use
+    the same range as Void and record it as a hold.
 34. **Vite+ 1.7.0 and later can report new errors.** Type checks moved from
     `oxlint-tsgolint` to tsrs (TypeScript `7.1.0-beta`), and 1.8.0 reports global and
     declaration diagnostics. After a Vite+ upgrade run
