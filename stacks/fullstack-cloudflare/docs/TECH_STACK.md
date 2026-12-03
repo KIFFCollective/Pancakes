@@ -463,12 +463,12 @@ the operator runs `void secret` (module 8.1, trap 9.12).
 
 **Which tool holds what**
 
-| Value                                                       | Where it lives                              | Who makes it               |
-| ----------------------------------------------------------- | ------------------------------------------- | -------------------------- |
-| Project-made dev value (session key, signing key, password) | `env/.env.schema` as `cache(randomHex(32))` | The agent, no human needed |
-| Real outside key for dev (third-party API token)            | Infisical Cloud, read with `infisical()`    | Operator or agent (CLI)    |
-| Credential an agent uses in its own tool calls              | Executor                                    | Operator                   |
-| Production value                                            | `void secret put` / `void secret sync`      | Operator only              |
+| Value                                                       | Where it lives                                          | Who makes it               |
+| ----------------------------------------------------------- | ------------------------------------------------------- | -------------------------- |
+| Project-made dev value (session key, signing key, password) | `env/.env.schema` as `cache(randomHex(32, bytes=true))` | The agent, no human needed |
+| Real outside key for dev (third-party API token)            | Infisical Cloud, read with `infisical()`                | Operator or agent (CLI)    |
+| Credential an agent uses in its own tool calls              | Executor                                                | Operator                   |
+| Production value                                            | `void secret put` / `void secret sync`                  | Operator only              |
 
 Cloudflare Secrets Store is not adopted: it is account-wide, in beta, its values cannot
 be read back, Varlock has no plugin for it and Void's secret upload has no case for it.
@@ -501,7 +501,7 @@ Minimal schema:
 # ---
 
 # Signs session cookies in dev. Stable per machine, encrypted in ~/.config/varlock/cache.
-COOL_APP_SECRET_KEY=cache(randomHex(32))
+COOL_APP_SECRET_KEY=cache(randomHex(32, bytes=true))
 
 # @sensitive=false
 APP_OWNER_EMAIL=owner@example.test
@@ -568,10 +568,23 @@ infisical secrets delete NAME --type shared --env dev --projectId <id> --path / 
 2. The operator sets each value in a separate terminal (trap 9.12):
    `openssl rand -hex 32 | void secret put NAME`, or `void secret sync <file> --yes`.
 3. Never copy a dev value from `.env` or Infisical dev into production.
+4. A new required key in `env.ts` blocks the next `void deploy` until it is set in
+   production (`void deploy` requires every required server key to exist remotely). Add
+   an [Operator] TODO in the same change that adds the key.
+5. Encryption keys (anything that encrypts stored data) are generated once and backed up
+   before use: `openssl rand -hex 32`, save it in Infisical's prod environment or a
+   password manager, then pipe it into `void secret put NAME`. Losing or changing the key
+   makes the stored data unreadable, so never rotate one without a re-encryption plan.
 
 **Gotchas**
 
-- Varlock warns on short sensitive values. Use at least `randomHex(32)`.
+- `randomHex(n)` counts **characters**, not bytes: `randomHex(32)` is 16 bytes (128 bits).
+  Use `randomHex(32, bytes=true)` (32 bytes, 64 hex characters) for keys, and always for
+  an AES-256 key. Varlock also warns on short sensitive values. (varlock 1.25.0, source
+  read 2026-12-03.)
+- `varlock load --agent` hides values but shows the first two characters of each secret
+  (`2t▒▒▒▒▒`), and that output lands in tool results. Harmless for long random keys;
+  avoid it for short passwords.
 - A shell environment variable fills an empty schema item. A required item with no value
   fails with "Invalid env vars"; `varlock load --agent` shows which, redacted.
 - Telemetry: `VARLOCK_TELEMETRY_DISABLED=1` or `varlock telemetry disable`.

@@ -24,11 +24,12 @@ Add to `env/.env.schema`, with a comment saying what it is for:
 
 ```env
 # Signs session cookies in local development.
-APP_SESSION_SECRET=cache(randomHex(32))
+APP_SESSION_SECRET=cache(randomHex(32, bytes=true))
 ```
 
-`cache(...)` keeps the value stable on this machine across reruns. Use at least 32 hex
-characters. Then go to step 4.
+`cache(...)` keeps the value stable on this machine across reruns. `randomHex(n)` counts
+characters unless you pass `bytes=true`, so `randomHex(32, bytes=true)` gives 32 bytes
+(256 bits), right for any key. Then go to step 4.
 
 ## 3. Outside key from Infisical
 
@@ -51,7 +52,12 @@ characters. Then go to step 4.
 
 1. Add the variable to `env.ts` (`defineEnv`) so the server sees it with a type.
 2. Run `pnpm run env` to rewrite `.env`. If it fails, `pnpm exec varlock load --agent`
-   shows which item is wrong, with values redacted.
+   shows which item is wrong. It hides values but shows each secret's first two
+   characters, so do not paste its output elsewhere.
 3. Restart `vp dev` (Void reads `.env` only at start).
-4. Add an [Operator] TODO for production: "Set NAME with `void secret put NAME` before
-   the next deploy".
+4. Add an [Operator] TODO for production in the same change: "Set NAME with
+   `void secret put NAME` before the next deploy". This is required, not a reminder:
+   once `env.ts` lists a required key, `void deploy` refuses to run until it is set.
+5. If the value encrypts stored data, say so in the TODO: the operator must generate it
+   once, back it up (Infisical prod or a password manager) before setting it, and never
+   rotate it without re-encrypting. A lost key means the stored data is unreadable.
