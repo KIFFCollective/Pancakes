@@ -32,6 +32,7 @@ the varlock schema). You get:
   `STACK_NOTES` and the stack's `TECH_STACK.md`
 - agent skills in `.agents/skills/` and `.claude/skills/`
 - a small working page, API route, service and test
+- a CI workflow running check, test and build on every push
 
 No license is included; choosing one is on the project's TODO list.
 
