@@ -538,10 +538,9 @@ one. The agent:
    as "NOT BACKED UP".
 3. Asks the operator, in one message listing those names, to copy each value from their
    backup into Infisical `prod:/<app>/NAME`. Do not run `gen` for them: a new value for
-   an encryption key makes stored data unreadable. `BETTER_AUTH_SECRET` is made by Void
-   on the first deploy when auth is on; back it up the same way, or losing it signs
-   every user out. Unless `env.ts` declares it, push skips it and Infisical is only its
-   backup, which is enough.
+   an encryption key makes stored data unreadable. Back up `BETTER_AUTH_SECRET` the same
+   way (see "Better Auth's secret" below). Unless `env.ts` declares it, push skips it
+   and Infisical is only its backup, which is enough.
 4. When the operator confirms which values are in, runs
    `pnpm run secrets adopt NAME...` for exactly those names, then `pnpm run deploy`.
    Push sets the same values again, so nothing changes on the Worker. Only adopt on the
@@ -549,6 +548,28 @@ one. The agent:
 
 Names on the Worker that are never brought into Infisical stay as they are; push leaves
 them alone.
+
+**Better Auth's secret.** With auth on (module 8.1), the first `void deploy` makes
+`BETTER_AUTH_SECRET` on the Worker if it is missing, and nothing backs it up. Losing or
+changing it signs every user out. With Better Auth's `jwt()` plugin (used by the MCP
+OAuth provider, module 8.2) it is also the key that encrypts the stored signing keys:
+token signing then fails with "Failed to decrypt private key" until the `jwks` table is
+cleared, and every connected MCP client has to authorise again (better-auth 1.7.29,
+`plugins/jwt/sign.mjs`). For a new project with auth, make it before the first deploy so
+Infisical holds it: `secrets gen BETTER_AUTH_SECRET`, declare it in `env.ts`, and give
+it a dev value in `env/.env.schema`; push then sets it and Void keeps it. (VERIFY: not
+yet tried on a new project.) For a project whose Void-made value has no backup, the
+choice is to live with that, or replace it once with a backed-up value at the cost
+above.
+
+**Deploying without Infisical.** Someone deploying their own copy of an open source
+project has no access to the maintainer's Infisical. Without `INFISICAL_CLIENT_ID` and
+`INFISICAL_CLIENT_SECRET`, `push` prints a warning and does nothing, so
+`pnpm run deploy` goes straight to `void deploy`. They set each value once with
+`void secret put NAME` (it reads the value from a prompt or stdin; generate keys with
+`openssl rand -hex 32`). `void deploy` still refuses while a required `env.ts` value is
+missing on the Worker. If only one of the two variables is set, push stops instead,
+because that is a broken setup rather than a choice.
 
 **Rotation (future work).** Not built yet. Keys stay as made. The script has no
 `rotate` or `delete` command, and `gen` refuses to replace a value, so rotating means
@@ -823,7 +844,11 @@ PARTNER_APP_TOKEN=infisical(shared, PARTNER_APP_TOKEN)
     migration by hand. `void db generate` afterwards reports no changes, so it neither
     repeats nor drops the index (Bouncer 2026-12-01). Void 1.11.0 fixed generated schemas
     dropping indexes that Better Auth plugins declare; an index you add yourself still
-    needs the hand-written migration.
+    needs the hand-written migration. A project that upgrades past 1.11 may never have
+    generated a plugin's index: the first deploy then stops with "Schema drift
+    detected" (Postarella, the OAuth provider's unique index on `oauthClientResource
+    (clientId, resourceId)`). Run `void db generate` after the upgrade and commit the
+    migration before deploying.
 31. **Void cannot deploy an Artifacts binding to a Worker with secrets.** `vp dev` works,
     but deploy stops with "Cloudflare binding ARTIFACTS cannot be uploaded with pinned
     secrets" (Void 1.6.2, Hoard). Use the Artifacts REST API instead. Still true at Void
@@ -868,3 +893,10 @@ PARTNER_APP_TOKEN=infisical(shared, PARTNER_APP_TOKEN)
     that command `bulk-edit`, so sync stops with "Unknown command: bulk". Use
     `void secret put NAME` with the value on stdin, one per secret, as
     `scripts/secrets.mjs push` does. Recheck on each Void upgrade (found 2026-12-03).
+38. **`void deploy` applies pending D1 migrations without asking.** Without a terminal,
+    as in an agent's `pnpm run deploy`, it saves a D1 restore point, applies every
+    pending migration to production ("Using fallback value in non-interactive context:
+    yes") and prints the undo command, `void db restore --bookmark=<id>`, which
+    discards every write made after the restore point. A Worker rollback does not undo a migration.
+    Review and commit each migration before deploying, and keep the printed command
+    with the deploy notes (Void 1.12.2, Postarella 2026-12-03).

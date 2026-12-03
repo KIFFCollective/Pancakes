@@ -41,11 +41,16 @@ If the maintainer says "get started", read `docs/roadmap/v1.md` and see where we
 
 ## Safety
 
-- Never commit credentials. Never print or log secret values.
-- Local development values are yours to create. Follow the newsecret skill and
-  `docs/TECH_STACK.md`; do not ask the maintainer for a development secret.
-- Production secrets and deploys belong to the maintainer. Do not set production
-  secrets or deploy; list what is needed in `docs/TODO.md` as [Operator].
+- Never commit credentials. Never print or log secret values, and never echo them in
+  tool results.
+- You make, store and deploy secrets yourself, for development and production. Follow
+  the newsecret skill and `docs/TECH_STACK.md`. Do not ask the maintainer for a value
+  you can generate.
+- Ask the maintainer only for a credential a person must fetch from another service
+  (OAuth client, provider API key), or for a backup of a value already in production.
+  Never generate a replacement for a production value that already exists.
+- Deploy only with the project's deploy command (see `docs/TECH_STACK.md`). A deploy can
+  also apply database migrations, so review and commit each one first.
 
 ## End of session
 

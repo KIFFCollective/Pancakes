@@ -63,7 +63,7 @@ function settings() {
 }
 
 // A Windows user variable set after this terminal started is not in process.env yet.
-function credential(name) {
+function readCredential(name) {
   if (process.env[name]) return process.env[name];
   if (process.platform === "win32") {
     try {
@@ -75,7 +75,14 @@ function credential(name) {
       if (m) return m[1].trim();
     } catch {}
   }
-  fail(`${name} is not set. See docs/TECH_STACK.md module 8.8 (per machine, once).`);
+  return undefined;
+}
+
+function credential(name) {
+  return (
+    readCredential(name) ??
+    fail(`${name} is not set. See docs/TECH_STACK.md module 8.8 (per machine, once).`)
+  );
 }
 
 // --------------------------------------------------------------------------- Infisical
@@ -347,6 +354,19 @@ async function cmdAdopt(s, names) {
 }
 
 async function cmdPush(s) {
+  // Someone deploying their own copy of an open source project has no access to the
+  // maintainer's Infisical. They set Worker secrets with `void secret put` instead, and
+  // `void deploy` still refuses if a required one is missing.
+  const id = readCredential("INFISICAL_CLIENT_ID");
+  const secret = readCredential("INFISICAL_CLIENT_SECRET");
+  if (!id && !secret) {
+    warn(
+      "no Infisical credentials (INFISICAL_CLIENT_ID, INFISICAL_CLIENT_SECRET); push " +
+        "skipped. Set Worker secrets with `void secret put NAME` (module 8.8, deploying " +
+        "without Infisical).",
+    );
+    return;
+  }
   const token = await login();
   const app = await listSecrets(token, s, s.path);
   const state = readState(app);

@@ -443,7 +443,15 @@ function printList(title, items) {
 function printMissingDependencies(dir, meta) {
   const pkgFile = path.join(dir, "package.json");
   if (!fs.existsSync(pkgFile)) return;
-  const pkg = JSON.parse(fs.readFileSync(pkgFile, "utf8"));
+  // After a merge with conflicts, package.json holds <<<<<<< markers and is not JSON.
+  // The conflict list is already printed; check dependencies on the next update.
+  let pkg;
+  try {
+    pkg = JSON.parse(fs.readFileSync(pkgFile, "utf8"));
+  } catch {
+    console.log("\npackage.json is not valid JSON (conflicts?); dependencies not checked.");
+    return;
+  }
   const has = (name) => Boolean(pkg.dependencies?.[name] || pkg.devDependencies?.[name]);
   const deps = meta.dependencies.filter((name) => !has(name));
   const devDeps = meta.devDependencies.filter((name) => !has(name));
