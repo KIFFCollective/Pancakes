@@ -123,6 +123,11 @@ into your agent's skills folder.
 | `stacks/<stack>/docs/TECH_STACK.md` | The master stack doc, copied into projects as `docs/TECH_STACK.md` |
 | `skills/` | Agent skills |
 
+Dependencies are listed by name in `template.json`. `pancakes new` installs their latest
+releases with `pnpm add`, which writes the versions into `package.json`, so the
+template's `package.json` has empty dependency blocks on purpose. Keeping versions out of
+the template means `update` never conflicts with a project's own versions.
+
 `template.json` can also list `once` (starter files: `new` writes them, then the project
 owns them and `update` leaves them alone) and `replace` (files the template owns:
 `update` overwrites them instead of merging). Skills are always template-owned.
