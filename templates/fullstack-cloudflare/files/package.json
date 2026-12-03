@@ -13,14 +13,15 @@
     "env": "varlock load --format env > .env",
     "db:generate": "void db generate",
     "deploy": "node scripts/secrets.mjs push && void deploy",
-    "postinstall": "void prepare && node scripts/secrets.mjs hook",
+    "postinstall": "void prepare",
     "secrets": "node scripts/secrets.mjs"
   },
   "dependencies": {},
   "devDependencies": {},
   "packageManager": "pnpm@{{pancakes:pnpm}}",
   "secrets": {
-    "project": "3b0d8959-9c3f-4470-b4ee-4893a98081c9"
+    "project": "3b0d8959-9c3f-4470-b4ee-4893a98081c9",
+    "path": "/{{pancakes:name}}"
   },
   "varlock": {
     "loadPath": "./env/"

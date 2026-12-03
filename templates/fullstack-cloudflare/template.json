@@ -37,7 +37,7 @@
   ],
   "next": [
     "pnpm run check && pnpm test && pnpm run build",
-    "git init && pnpm run secrets hook && git add -A && git commit -m \"Start from KIFF template\"",
+    "git init && git add -A && git commit -m \"Start from KIFF template\"",
     "Fill in docs/SPEC.md, then tell your agent: get started"
   ]
 }

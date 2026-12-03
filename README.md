@@ -79,6 +79,11 @@ compatibility date), then:
 It lists the files that differ. `pancakes diff <file>` shows how; copy over what you
 want, then commit.
 
+A project whose Worker already has secrets set by hand moves to the Infisical flow
+without losing them: follow "Moving an existing project to this flow" in module 8.8 of
+`docs/TECH_STACK.md`. Nothing on the Worker is replaced until you confirm the value in
+Infisical is the right one.
+
 ## Commands
 
 | Command | Does |

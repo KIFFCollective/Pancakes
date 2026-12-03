@@ -457,10 +457,10 @@ repo's `docs/SPEC.md`.
 
 The goal: agents make, store and deploy every secret themselves. They ask the operator
 only for a value a person has to fetch from another service (OAuth client credentials,
-a third-party API key). Infisical is the store and the backup for every production
-value. Verified on 2026-12-03 with varlock 1.25.0, `@varlock/infisical-plugin` 2.1.3,
-Void 1.12.2 and the Infisical REST API (a throwaway Worker: push, first deploy, push,
-redeploy).
+a third-party API key), and once per name when a project with hand-set Worker secrets
+moves to this flow. Infisical is the store and the backup for every production value.
+Verified on 2026-12-03 with varlock 1.25.0, `@varlock/infisical-plugin` 2.1.3, Void
+1.12.2 and the Infisical REST API.
 
 **Where each value lives**
 
@@ -471,9 +471,10 @@ redeploy).
 | Outside credential (OAuth client, provider API key)     | Infisical `dev:/<app>` or `dev:/shared`                 | Infisical `prod:/<app>` or `prod:/shared`          | The operator, once                   |
 | Plain setting (email address, feature flag)             | Literal in `env/.env.schema`, `@sensitive=false`        | Infisical `prod:/<app>` or an `env.ts` default     | The agent                            |
 
-Dev and production values are always different. Open source contributors need no
-Infisical account to develop: generated dev values come from varlock, and they can put
-their own outside keys in `env/.env.local` (gitignored).
+`/<app>` is the folder named in `package.json` (below). Dev and production values are
+always different. Open source contributors need no Infisical account to develop:
+generated dev values come from varlock, and they put their own outside keys in
+`env/.env.local` (gitignored).
 
 **Production: `scripts/secrets.mjs`**
 
@@ -481,30 +482,79 @@ The template's script (Node only, owned by the template) talks to Infisical's RE
 with the machine identity and never prints a value:
 
 ```sh
+pnpm run secrets status            # each name: in Infisical? on the Worker? in env.ts? what push does
 pnpm run secrets list              # names stored in Infisical prod:/<app>
 pnpm run secrets gen NAME [BYTES]  # random key, 32 bytes by default; keeps an existing one
 pnpm run secrets link NAME         # prod:/<app>/NAME = reference to prod:/shared/NAME
-pnpm run secrets push              # every value in prod:/<app> -> Worker secrets
+pnpm run secrets adopt NAME...     # allow push to replace a Worker value set by hand
+pnpm run secrets push              # Infisical prod:/<app> -> Worker secrets
 pnpm run deploy                    # push, then void deploy
 ```
 
-- Settings sit in `package.json`: `"secrets": { "project": "<infisical project id>" }`.
-  The folder defaults to `/` + the package name; `path`, `env` (default `prod`) and
-  `shared` (default `/shared`) override it. The project id is not a secret.
-- Every name pushed must be declared in `env.ts`; Void rejects others.
-- `push` runs `void secret put` once per value with the value on stdin. It works before
-  the first deploy too: the first `void deploy` then succeeds (checked at Void 1.12.2).
+- Settings sit in `package.json`:
+  `"secrets": { "project": "<infisical project id>", "path": "/<app>" }`. `pancakes new`
+  writes `path` as `/` + the project name. It must be unique across KIFF, and it does
+  not follow later renames of the package. `env` (default `prod`) and `shared` (default
+  `/shared`) can be set too. The project id is not a secret.
+- `push` sends only names declared in `env.ts`. It skips, with a warning, names that
+  are not declared yet, `VITE_` names (public, they belong in the build) and empty
+  values, so a credential the operator stores before the code uses it never blocks a
+  deploy. Before it sets anything it checks every value against `env.ts` and stops on a
+  link to a missing shared secret.
+- `push` runs `void secret put` once per value, with the value on stdin. Void writes it
+  to a temporary file (mode 0600, deleted at once) to hand it to the Cloudflare CLI.
+  Each put creates and deploys a new Worker version, running the code already live, so
+  a push of ten values makes ten versions on every deploy. This is slow but harmless;
+  it is needed until `void secret sync` works (trap 9.37), and it is why
+  `void.config.ts` sets `routes: []` (trap 9.22).
+- **Push never replaces a value it did not set.** Infisical holds a record,
+  `PANCAKES_WORKER_STATE` in `prod:/<app>`, of the Worker the folder belongs to and the
+  names push has set or the operator adopted. A name already on the Worker and not in
+  that record stops the push before anything is sent. `gen` and `link` also refuse a
+  name the Worker already has, since its value must come from a backup. If a second
+  Worker tries to use the folder, `push` and `gen` stop: give that app its own `path`.
 - `gen` never replaces an existing value, so an encryption key is made once. Infisical
   keeps old versions of every secret.
-- `link` stores an Infisical reference (`${prod.shared.NAME}`), so rotating the shared
-  value in one place updates every app on its next push.
+- `link` stores an Infisical reference (`${prod.shared.NAME}`), so the shared value
+  lives in one place and reaches each app on its next deploy.
 
 Adding a production value is one change: declare it in `env.ts`, run `secrets gen`,
 then `pnpm run deploy`. No TODO for the operator.
 
-**Rotation.** During early development keys stay as made. To rotate: replace the value
-in Infisical (or delete it and run `gen`), then `pnpm run deploy`. An encryption key
-cannot simply be replaced: data encrypted with the old key becomes unreadable, so it
+**Moving an existing project to this flow (onboarding)**
+
+A project that already has secrets set on its Worker by hand (`void secret put`) keeps
+them. Nothing is replaced until the operator says the value in Infisical is the right
+one. The agent:
+
+1. Brings in the template files. A project that already uses Pancakes runs
+   `pancakes update`, which merges the new `package.json` lines; check that `path` is
+   right and unique. Otherwise `pancakes adopt fullstack-cloudflare`, which keeps the
+   project's own `package.json`, so add by hand: the `"secrets"` block with a unique
+   `path`, the `secrets` script, and
+   `"deploy": "node scripts/secrets.mjs push && void deploy"`. Declare in `env.ts` every
+   secret the code reads.
+2. Runs `pnpm run secrets status`. Each name the Worker has but Infisical lacks shows
+   as "NOT BACKED UP".
+3. Asks the operator, in one message listing those names, to copy each value from their
+   backup into Infisical `prod:/<app>/NAME`. Do not run `gen` for them: a new value for
+   an encryption key makes stored data unreadable. `BETTER_AUTH_SECRET` is made by Void
+   on the first deploy when auth is on; back it up the same way, or losing it signs
+   every user out. Unless `env.ts` declares it, push skips it and Infisical is only its
+   backup, which is enough.
+4. When the operator confirms which values are in, runs
+   `pnpm run secrets adopt NAME...` for exactly those names, then `pnpm run deploy`.
+   Push sets the same values again, so nothing changes on the Worker. Only adopt on the
+   operator's word: adopting a wrong value replaces the live one.
+
+Names on the Worker that are never brought into Infisical stay as they are; push leaves
+them alone.
+
+**Rotation (future work).** Not built yet. Keys stay as made. The script has no
+`rotate` or `delete` command, and `gen` refuses to replace a value, so rotating means
+editing Infisical by hand and then `pnpm run deploy`. A shared token reaches each linked
+app only when that app deploys, and nothing yet lists which apps link it. An encryption
+key cannot simply be replaced: data encrypted with the old key becomes unreadable, so it
 needs a re-encryption step first.
 
 **Development: varlock**
@@ -516,25 +566,28 @@ needs a re-encryption step first.
   ```json
   "scripts": {
     "dev": "varlock run -- vp dev",
-    "env": "varlock load --format env > .env",
-    "postinstall": "void prepare && node scripts/secrets.mjs hook"
+    "env": "varlock load --format env > .env"
   },
   "varlock": { "loadPath": "./env/" }
   ```
 - No `.env` file: `varlock run` hands the values to `vp dev` as environment variables,
-  which reach the dev Worker (trap 9.21), and it masks any secret the dev server prints.
-  Restart `pnpm run dev` after changing the schema. Checked 2026-12-03 at Void 1.12.2:
-  dev, `void prepare`, test and build work with no `.env`. Wrap other commands that
-  need the values the same way: `varlock run -- void env check`,
-  `varlock run -- node scripts/x.ts`. `pnpm run env` still writes a `.env` for a tool
-  that only reads the file; it is untracked and regenerated, never hand-edited.
+  which reach the dev Worker (trap 9.21). When the output is piped or redirected, as in
+  an agent's tool call, it masks any secret the dev server prints; in an interactive
+  terminal output is shown as is. Restart `pnpm run dev` after changing the schema.
+  Checked 2026-12-03 at Void 1.12.2: dev, `void prepare`, test and build work with no
+  `.env`. Wrap other commands that need the values the same way:
+  `varlock run -- void env check`, `varlock run -- node scripts/x.ts`. `pnpm run env`
+  still writes a `.env` for a tool that only reads the file; it is untracked and
+  regenerated, never hand-edited.
 - `.gitignore` needs `!.env.schema` after `.env.*`, or the schema is silently ignored
   (section 5 template has it).
-- **Leak guard.** `node scripts/secrets.mjs hook` (run by `postinstall`, skipped outside
-  git) installs a pre-commit hook running `varlock scan`, which refuses a commit that
-  contains any resolved `@sensitive` value and names the file and key, showing two
-  characters. It takes about half a second. It knows only the values in the schema;
-  production values never reach the project folder in this setup.
+- **Optional leak guard (not installed by the template).** `pnpm exec varlock scan
+  --install-hook` adds a git pre-commit hook running `varlock scan`, which refuses a
+  commit that contains any resolved `@sensitive` value and names the file and key,
+  showing two characters. It knows only the values in the schema; production values
+  never reach the project folder. It writes to the hooks of the repo at the git root
+  and appends to an existing pre-commit hook. Worth adding when the schema reads real
+  outside keys from Infisical.
 
 Minimal schema:
 
@@ -556,39 +609,50 @@ expression makes a new value. It is a dev convenience, not a backup.
 **Reading Infisical values in development**
 
 Add this block only when the project reads a dev value from Infisical. Contributors
-without Infisical credentials then need their own values in `env/.env.local`.
+without Infisical credentials put their own values for those items in
+`env/.env.local`; without them, varlock stops with "Infisical authentication is
+required". Checked 2026-12-03 with both kinds of user.
 
 ```env
 # @plugin(@varlock/infisical-plugin)
 # @initInfisical(projectId="<infisical project id>", environment=dev, secretPath="/<app>", clientId=$INFISICAL_CLIENT_ID, clientSecret=$INFISICAL_CLIENT_SECRET)
 # @initInfisical(id=shared, projectId="<infisical project id>", environment=dev, secretPath="/shared", clientId=$INFISICAL_CLIENT_ID, clientSecret=$INFISICAL_CLIENT_SECRET)
 # ---
-# @type=infisicalClientId @internal
+# @type=infisicalClientId @internal @required=false
 INFISICAL_CLIENT_ID=
-# @type=infisicalClientSecret @sensitive @internal
+# @type=infisicalClientSecret @sensitive @internal @required=false
 INFISICAL_CLIENT_SECRET=
 
 STRIPE_TEST_KEY=infisical()
-PARTNER_APP_TOKEN=infisical(shared)  # VERIFY: named-instance form not yet tried
+PARTNER_APP_TOKEN=infisical(shared, PARTNER_APP_TOKEN)
 ```
 
 - `pnpm add -D @varlock/infisical-plugin`.
 - `projectId` must be quoted. Unquoted, the plugin fails with "Project ID and environment
   must be configured".
-- `infisical()` reads the key with the item's own name. `infisical("NAME", "/path")` is
-  broken in 2.1.3: the first argument is read as an instance id. Use `secretPath` on
-  `@initInfisical` and a named instance per folder, as above.
+- `@required=false` on both credential items is what lets contributors in. Without it,
+  `@defaultRequired=true` makes the empty credentials an error, even when every
+  Infisical item has a value in `env/.env.local`.
+- `infisical()` reads the key with the item's own name from the instance without an id.
+  With one argument, `infisical(X)` reads the key named X; it is not an instance id, so
+  `infisical(shared)` looks for a key called "shared". With two, a static first argument
+  is the instance id: `infisical(shared, NAME)`. `infisical("NAME", "/path")` therefore
+  fails in 2.1.3; use a named instance per folder, as above.
 - `@setValuesBulk(infisicalBulk())` fills only keys already declared in the schema. It
   does not add new ones.
-- `@internal` keeps the Infisical credentials out of `.env`.
+- `@internal` keeps the Infisical credentials out of `.env` and out of `varlock run`.
 
 **Per machine, once (operator)**
 
 1. In Infisical (project KIFF, environments dev and prod), create a machine identity with
-   Universal Auth that can read and write both environments.
+   Universal Auth and a custom role that can read, create and edit secrets and folders
+   in dev and prod, but **not delete** them. Infisical is the only copy of each key the
+   agents make (Worker secrets cannot be read back), and one folder delete removes
+   every secret in it.
 2. Set user environment variables `INFISICAL_CLIENT_ID`, `INFISICAL_CLIENT_SECRET` and
    `VARLOCK_TELEMETRY_DISABLED=1`. `scripts/secrets.mjs` also reads them from the
    Windows registry, so an already running terminal works; varlock needs a restart.
+   Any program run as this user can read them, so they reach every KIFF secret.
 3. Sign in to Cloudflare for the project: `npx void connect --platform cloudflare`.
 4. Optional: the Infisical CLI (`winget install infisical.infisical`) for looking around.
    The script does not need it.
@@ -605,6 +669,8 @@ PARTNER_APP_TOKEN=infisical(shared)  # VERIFY: named-instance form not yet tried
   fails with "Invalid env vars"; `varlock load --agent` shows which, redacted.
 - `void secret sync` is broken on Cloudflare at Void 1.12.2 and 1.13.0 (trap 9.37);
   the script uses `void secret put`.
+- The script runs Void's CLI with Node directly, not through `pnpm exec`: pnpm can start
+  an install before running a command, and on Windows `pnpm exec` needs a shell.
 - Do not use `varlock-wrangler`: Void owns deploys. Cloudflare Secrets Store is not
   adopted (account-wide, beta, values cannot be read back, no Void support).
 - Telemetry: `VARLOCK_TELEMETRY_DISABLED=1` or `varlock telemetry disable`.
@@ -654,7 +720,9 @@ PARTNER_APP_TOKEN=infisical(shared)  # VERIFY: named-instance form not yet tried
     value from stdin, `void secret sync <file>` needs `--yes`, and `void deploy` of a
     project already set up with `void connect --platform cloudflare` asks nothing. On
     2026-12-03 an agent ran `scripts/secrets.mjs push` before a Worker existed, then the
-    first `void deploy`, and both worked (Void 1.12.2). Older Void versions could leave an
+    first `void deploy`, and both worked (Void 1.12.2). `push` now lists the Worker's
+    secrets first and reads Cloudflare error 10007 as "no Worker yet"; VERIFY that on
+    the next first deploy (the message format was not seen). Older Void versions could leave an
     empty placeholder Worker after an interrupted sync, so the first deploy failed with
     "Could not verify existing Cloudflare Worker"; fix that by deleting the Worker
     (`wrangler delete --name <worker>`) and running `pnpm run deploy` again.
