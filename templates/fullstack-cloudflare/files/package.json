@@ -1,0 +1,24 @@
+{
+  "name": "{{pancakes:name}}",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vp dev",
+    "build": "vp build",
+    "preview": "vp preview",
+    "check": "vp check",
+    "fix": "vp check --fix",
+    "test": "vp test run",
+    "env": "varlock load --format env > .env",
+    "db:generate": "void db generate",
+    "deploy": "void deploy",
+    "postinstall": "void prepare"
+  },
+  "dependencies": {},
+  "devDependencies": {},
+  "packageManager": "pnpm@{{pancakes:pnpm}}",
+  "varlock": {
+    "loadPath": "./env/"
+  }
+}

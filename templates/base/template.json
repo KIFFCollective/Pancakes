@@ -1,0 +1,6 @@
+{
+  "description": "Shared docs set and agent setup. Every stack extends this.",
+  "hidden": true,
+  "skillDirs": [".agents/skills", ".claude/skills"],
+  "skills": ["stack-note", "pancakes-update"]
+}

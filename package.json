@@ -1,0 +1,15 @@
+{
+  "name": "@kiffcollective/pancakes",
+  "version": "0.1.0",
+  "private": true,
+  "description": "KIFF tech stack templates and the pancakes CLI that creates and updates projects from them.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "pancakes": "cli/pancakes.mjs"
+  },
+  "files": ["cli"],
+  "engines": {
+    "node": ">=24"
+  }
+}

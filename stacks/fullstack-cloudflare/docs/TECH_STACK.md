@@ -22,8 +22,10 @@ read on 2026-12-02 (Void 1.5 to 1.12, Vite+ 1.5 to 1.8, hono, Better Auth 1.7.19
 - Section 9 lists traps we already hit. Read it before the first session.
 - Project-specific facts (networks, data model, MCP tools) stay in that project's
   `docs/SPEC.md`, not here.
-- When a project learns something that applies to every project, update the master copy
-  of this file first, then pull it into the other projects.
+- A project gets this file from the pancakes template and must not edit it. Findings that
+  apply to every project go in that project's `docs/STACK_NOTES.md`; the maintainer merges
+  them into the master copy (`stacks/fullstack-cloudflare/docs/TECH_STACK.md` in the
+  TechStacks repo), and `pancakes update` brings the result to every project.
 
 ## 2. Principles
 
@@ -109,10 +111,11 @@ README.md  AGENTS.md  LICENSE.md
 `vp build` writes to `.cloudflare/` (Void 1.5.0 and later). It is build output and is
 ignored by git.
 
-## 5. Config files to copy as-is
+## 5. Config files
 
-These are project-independent. Copy them from this folder (the master copies) and adjust
-only the marked parts. Postarella and Hoard still use npm, so do not take
+`pancakes new fullstack-cloudflare <folder>` writes all of these (master copies:
+`templates/fullstack-cloudflare/files/` in the TechStacks repo, where a leading `_` in a
+name stands for a dot). Adjust only the marked parts. Postarella and Hoard still use npm, so do not take
 `pnpm-workspace.yaml`, lockfiles or `package.json` overrides from them.
 
 | File                  | What it does                                                                 | Adjust                                  |
@@ -214,7 +217,7 @@ Every project carries the same doc set. The agent reads them in this order.
 
 | File                 | Role                                                                                      |
 | -------------------- | ----------------------------------------------------------------------------------------- |
-| `AGENTS.md`          | Session rules for coding agents (copy from this folder, change the names)                 |
+| `AGENTS.md`          | Session rules for coding agents (written by pancakes)                 |
 | `docs/SPEC.md`       | Stable contract: goals, non-goals, principles, stack, architecture, open decisions        |
 | `docs/roadmap/vN.md` | Milestones with checklists. M0 is a foundation that proves the stack end to end, deployed |
 | `docs/DECISIONS.md`  | One dated line per non-obvious choice, newest at the bottom                               |
@@ -745,3 +748,14 @@ infisical secrets delete NAME --type shared --env dev --projectId <id> --path / 
     `vp check --fix --continue-on-error`. With pnpm `trustPolicy: no-downgrade`, add the
     bundled `tsrs` version to `trustPolicyExclude` (`vp migrate` does this). Without a
     global `vp`, Vite+ 1.8.0 uses the pnpm on `PATH` instead of downloading one.
+35. **A compatibility date newer than workerd knows stops `vp dev`.** workerd releases
+    trail the calendar: on 2026-12-02 the installed workerd supported dates up to
+    2026-11-30, and a Worker dated 2026-12-02 failed with "This Worker requires
+    compatibility date ..., but the newest date supported by this server binary is ...".
+    Set `compatibility_date` a week or two in the past; `pancakes new` uses two weeks.
+36. **`pnpm add` does not run the project's own `postinstall`.** A folder set up only with
+    `pnpm add` has no `.void/` yet, and `vp check` fails with "Invalid tsconfig ...
+    `.void/routes.d.ts` not found". Run `pnpm run postinstall` (`void prepare`) or
+    `pnpm install` once. `pancakes new` does this in its setup steps. pnpm 12 also reports
+    "Agent skills awaiting approval: varlock, void": both packages ship their own agent
+    skills, which `pnpm approve` installs.

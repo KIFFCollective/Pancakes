@@ -1,0 +1,28 @@
+name: template-check
+
+# Build a fresh project from each template at the latest dependency releases.
+# A failure means a new upstream release broke the stack: fix the template or record a hold.
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "0 6 1 * *"
+  workflow_dispatch:
+
+jobs:
+  fullstack-cloudflare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - run: npm install -g pnpm@latest
+      - run: node cli/pancakes.mjs new fullstack-cloudflare "$RUNNER_TEMP/app" --source "$GITHUB_WORKSPACE" --title "Template Check"
+      - working-directory: ${{ runner.temp }}/app
+        run: |
+          pnpm run check
+          pnpm test
+          pnpm run build
