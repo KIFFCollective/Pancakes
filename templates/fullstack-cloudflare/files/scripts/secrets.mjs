@@ -9,6 +9,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { stripVTControlCharacters } from "node:util";
 
 const USAGE = `Production secrets: Infisical is the store, the Cloudflare Worker gets copies.
 
@@ -29,6 +30,7 @@ Credentials: INFISICAL_CLIENT_ID and INFISICAL_CLIENT_SECRET (a machine identity
 INFISICAL_API_URL overrides https://app.infisical.com/api.`;
 
 const NAME_RE = /^[A-Z][A-Z0-9_]*$/;
+const byName = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const FOLDER_RE = /^(\/[A-Za-z0-9_-]+)+$/;
 // An Infisical reference that did not expand, such as ${prod.shared.NAME}.
 const REF_RE = /\$\{[\w.-]+\}/;
@@ -36,6 +38,8 @@ const REF_RE = /\$\{[\w.-]+\}/;
 // names push has set (or the maintainer adopted), so push never replaces a value that
 // someone set by hand. Never pushed: it is not declared in env.ts.
 const STATE_KEY = "PANCAKES_WORKER_STATE";
+// The package manager that ran this script (npm or pnpm), for the commands it suggests.
+const RUN = `${(process.env.npm_config_user_agent ?? "pnpm").split("/")[0]} run`;
 const API = (process.env.INFISICAL_API_URL || "https://app.infisical.com/api").replace(/\/$/, "");
 
 function fail(message) {
@@ -180,7 +184,7 @@ function readState(secrets) {
 }
 
 async function saveState(token, s, state, worker, names) {
-  const value = JSON.stringify({ worker, names: [...new Set(names)].sort() });
+  const value = JSON.stringify({ worker, names: [...new Set(names)].sort(byName) });
   await ensureFolder(token, s, s.path);
   await writeSecret(token, s, STATE_KEY, value, s.path, { update: state.exists });
 }
@@ -227,7 +231,7 @@ function runVoid(args, input = "") {
     timeout: 180_000,
   });
   // Strip colour codes; Void's messages name secrets, never their values.
-  const output = `${r.stdout ?? ""}${r.stderr ?? ""}`.replace(/\x1b\[[0-9;]*m/g, "").trim();
+  const output = stripVTControlCharacters(`${r.stdout ?? ""}${r.stderr ?? ""}`).trim();
   return { ok: r.status === 0, output };
 }
 
@@ -309,7 +313,7 @@ async function cmdGen(s, name, extra, shared) {
     console.log(`${name} made (${bytes} bytes) and stored in Infisical ${s.env}:${where}.`);
   }
   if (shared) await linkShared(token, s, name, app);
-  console.log("`pnpm run deploy` sends it to the Worker.");
+  console.log(`"${RUN} deploy" sends it to the Worker.`);
 }
 
 async function linkShared(token, s, name, app) {
@@ -400,7 +404,7 @@ async function cmdPush(s) {
       problems.push(
         `${name} is already on the Worker, set outside this script; pushing would replace it. ` +
           `If Infisical holds the real value, the maintainer says so and you run: ` +
-          `pnpm run secrets adopt ${name}`,
+          `${RUN} secrets adopt ${name}`,
       );
     } else {
       ready.push(x);
@@ -452,7 +456,7 @@ async function cmdStatus(s) {
   if (remote.missing) console.log("  The Worker does not exist yet.");
   const yes = (b) => (b ? "yes" : "-");
   const rows = [["NAME", "INFISICAL", "WORKER", "ENV.TS", "PUSH"]];
-  for (const name of [...new Set([...stored, ...declared, ...onWorker])].sort()) {
+  for (const name of [...new Set([...stored, ...declared, ...onWorker])].sort(byName)) {
     const i = stored.has(name);
     const w = remote.ok ? onWorker.has(name) : null;
     const d = declared.has(name);
