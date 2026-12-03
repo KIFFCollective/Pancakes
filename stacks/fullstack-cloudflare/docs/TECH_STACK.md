@@ -109,14 +109,16 @@ only the marked parts. Postarella and Hoard still use npm, so do not take
 | `vite.config.ts`      | Void plugins, type-aware lint, fmt ignores                                   | `fmt.ignorePatterns`                    |
 | `void.config.ts`      | compatibility date and flags; `cloudflare` traffic settings (trap 9.22)      | date; flags only if a module needs them |
 
-Every project uses pnpm, including a single app. Commit `pnpm-lock.yaml`; there is no
-`package-lock.json`.
+Every project uses pnpm, single apps and multi-package repos alike. Commit
+`pnpm-lock.yaml`; there is no `package-lock.json`. Older projects on npm can stay on what
+works until they are upgraded.
 
 - Set the pnpm version with `"packageManager": "pnpm@12.16.1"` in the root
   `package.json`. Node 25 and later have no Corepack, so install pnpm directly
   (`npm install -g pnpm@12.16.1`; this is the only `npm` command a project needs). In
   CI, `pnpm/action-setup` reads `packageManager`.
-- Install with `pnpm install`, add dependencies with `pnpm add <name>`, and run scripts
+- Install with `pnpm install`, add dependencies with `pnpm add <name>`, list newer
+  releases with `pnpm outdated` (`-r` in a multi-package repo), and run scripts
   with `pnpm run <script>` (trap 9.17). CI installs with
   `pnpm install --frozen-lockfile`.
 - `pnpm-workspace.yaml` holds the settings npm would keep in `package.json`. A single
@@ -205,7 +207,8 @@ Upgrade policy: upgrade dependencies deliberately, one at a time where practical
 DECISIONS entry listing what was checked (`vp check`, `vp test`, `vp build`, a fresh
 clone install, and the dev requests that matter). Remove workarounds the upgrade makes
 unnecessary. When an upgrade skips several Void minors, regenerate the lockfile (trap
-9.27).
+9.27). If a new release breaks something, record why the package is held back and add an
+**[Agent]** TODO to move forward again.
 
 ## 8. Optional modules
 
