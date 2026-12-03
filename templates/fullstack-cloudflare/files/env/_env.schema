@@ -1,0 +1,13 @@
+# Local development values for {{pancakes:title}}. Read by varlock (TECH_STACK module 8.8).
+# Run `pnpm run env` to write `.env`. Production secrets use `void secret put`;
+# never reuse these values there.
+#
+# Add a value an agent can make itself:   NAME=cache(randomHex(32))
+# Add a real outside key from Infisical:  see TECH_STACK module 8.8, or the newsecret skill.
+#
+# @defaultSensitive=true @defaultRequired=true
+# ---
+
+# Shown on the home page so you can see .env is wired up.
+# @sensitive=false
+APP_GREETING=Hello from {{pancakes:title}}

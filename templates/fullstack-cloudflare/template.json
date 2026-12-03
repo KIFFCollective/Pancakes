@@ -1,0 +1,32 @@
+{
+  "description": "Void on Cloudflare Workers: Vite+, Svelte 5, TypeScript, D1, varlock dev secrets.",
+  "extends": [
+    "base"
+  ],
+  "include": {
+    "docs/TECH_STACK.md": "stacks/fullstack-cloudflare/docs/TECH_STACK.md"
+  },
+  "skills": [
+    "newsecret",
+    "upgrade-deps"
+  ],
+  "dependencies": [
+    "svelte",
+    "zod"
+  ],
+  "devDependencies": [
+    "void",
+    "@void/svelte",
+    "vite-plus",
+    "varlock"
+  ],
+  "setup": [
+    "pnpm run postinstall",
+    "pnpm run env"
+  ],
+  "next": [
+    "pnpm run check && pnpm test && pnpm run build",
+    "git init && git add -A && git commit -m \"Start from KIFF template\"",
+    "Fill in docs/SPEC.md, then tell your agent: get started"
+  ]
+}
