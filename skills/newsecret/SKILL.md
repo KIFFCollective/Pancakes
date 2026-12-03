@@ -1,24 +1,28 @@
 ---
 name: newsecret
-description: Add a local development secret or config value (session key, signing key, API token) with varlock and Infisical, without asking the maintainer. Use when code needs a new environment variable, a secret is missing, or `.env` fails to load.
+description: Add a secret or config value (session key, signing or encryption key, shared token, API key) for development and production, and deploy it, without asking the maintainer. Use when code needs a new environment variable, a secret is missing, `.env` fails to load, or `void deploy` reports a missing key.
 ---
 
-# Add a local development secret
+# Add a secret
 
-Development values are yours to create. Never stop to ask the maintainer for one, and
-never print a secret value. Production secrets are the maintainer's (`void secret`);
-do not set them. Background: `docs/TECH_STACK.md` module 8.8.
+You make, store and deploy secrets yourself. Ask the maintainer only for a value a person
+has to fetch from another service (OAuth client credentials, a provider API key). Never
+print a secret value. Background: `docs/TECH_STACK.md` module 8.8.
+
+Infisical (project in `package.json` under `"secrets"`) holds every production value:
+this app's folder is `/<package name>`, values shared between apps are in `/shared`.
 
 ## 1. Decide which kind it is
 
-- **The project makes it** (session secret, signing key, webhook secret for local
-  testing, a local password): generate it with varlock. Go to step 2.
-- **A real outside key** (third-party API token, test key from a provider): it lives in
-  Infisical. Go to step 3.
-- **A plain setting, not secret** (port, feature flag, email address): add it with
-  `@sensitive=false` and a literal value.
+- **The project makes it** (session secret, signing key, encryption key, webhook secret):
+  steps 2 and 3.
+- **A token two KIFF apps share**: steps 2 and 4.
+- **A credential from an outside service** (OAuth client, provider API key): step 5.
+- **A plain setting, not secret** (port, flag, email address): a literal with
+  `@sensitive=false` in `env/.env.schema`, and a default in `env.ts` or a value in
+  Infisical for production.
 
-## 2. Generated value
+## 2. Development value
 
 Add to `env/.env.schema`, with a comment saying what it is for:
 
@@ -27,37 +31,52 @@ Add to `env/.env.schema`, with a comment saying what it is for:
 APP_SESSION_SECRET=cache(randomHex(32, bytes=true))
 ```
 
-`cache(...)` keeps the value stable on this machine across reruns. `randomHex(n)` counts
-characters unless you pass `bytes=true`, so `randomHex(32, bytes=true)` gives 32 bytes
-(256 bits), right for any key. Then go to step 4.
+`randomHex(n)` counts characters unless you pass `bytes=true`; `randomHex(32, bytes=true)`
+is 32 bytes (256 bits), right for any key. `cache(...)` keeps it stable on this machine.
 
-## 3. Outside key from Infisical
+## 3. Production value
 
-1. Check the key exists (lists names only):
-   ```powershell
-   $env:INFISICAL_TOKEN = infisical login --method=universal-auth --client-id $env:INFISICAL_CLIENT_ID --client-secret $env:INFISICAL_CLIENT_SECRET --plain --silent
-   infisical secrets-manager secrets get --env dev --projectId <id> --path / --recursive -o json --silent | ConvertFrom-Json | ForEach-Object secretKey
-   ```
-   If `infisical` or the variables are missing, the machine is not set up: add an
-   [Operator] TODO pointing at TECH_STACK module 8.8 ("Per machine, once") and stop
-   this step.
-2. If the key is missing and you cannot get it yourself, add an [Operator] TODO naming
-   the key and where to get it. Use a generated placeholder (step 2) meanwhile only if
-   the code can run without the real service.
-3. If the schema has no `@plugin(@varlock/infisical-plugin)` block yet, add it from
-   module 8.8 and run `pnpm add -D @varlock/infisical-plugin`.
-4. Declare the key: `STRIPE_TEST_KEY=infisical()`.
+```sh
+pnpm run secrets gen APP_SESSION_SECRET      # 32 bytes; pass a second number for more
+```
 
-## 4. Wire it up
+It is stored in Infisical (that is the backup) and kept if it already exists, so an
+encryption key is never replaced by accident. Go to step 6.
+
+## 4. Token shared with another KIFF app
+
+- If `pnpm run secrets link NAME` succeeds, it is linked. Go to step 6.
+- If it says the name is not in `/shared`, nobody has made it yet: run
+  `pnpm run secrets gen NAME --shared`, which stores it in `/shared` and links it here.
+  The other app then runs `secrets link NAME`.
+- For development, read it from Infisical `dev:/shared` (module 8.8, "Reading Infisical
+  values in development"), or generate a dev value as in step 2 if the other app is not
+  running locally.
+
+## 5. Outside credential
+
+1. `pnpm run secrets list` shows what is stored for production. For development values,
+   see module 8.8, "Reading Infisical values in development".
+2. If it is missing, ask the maintainer in one line, naming the key, where to get it, and
+   where to put it: Infisical `prod:/<app>/NAME` (and `dev:/<app>/NAME` for a test key),
+   or `/shared` if other apps use it too. Carry on with other work meanwhile. When they
+   say it is in, continue.
+
+## 6. Wire it up and deploy
 
 1. Add the variable to `env.ts` (`defineEnv`) so the server sees it with a type.
-2. Run `pnpm run env` to rewrite `.env`. If it fails, `pnpm exec varlock load --agent`
-   shows which item is wrong. It hides values but shows each secret's first two
-   characters, so do not paste its output elsewhere.
-3. Restart `vp dev` (Void reads `.env` only at start).
-4. Add an [Operator] TODO for production in the same change: "Set NAME with
-   `void secret put NAME` before the next deploy". This is required, not a reminder:
-   once `env.ts` lists a required key, `void deploy` refuses to run until it is set.
-5. If the value encrypts stored data, say so in the TODO: the operator must generate it
-   once, back it up (Infisical prod or a password manager) before setting it, and never
-   rotate it without re-encrypting. A lost key means the stored data is unreadable.
+2. Check it resolves: `pnpm exec varlock load --agent` shows which item is wrong, if any.
+   It shows each secret's first two characters, so do not paste its output elsewhere.
+3. Restart `pnpm run dev` (`varlock run -- vp dev`); values are read at start.
+4. Deploy with `pnpm run deploy`, which pushes every Infisical value to the Worker and
+   then runs `void deploy`. A new required key in `env.ts` blocks `void deploy` until it
+   is pushed, so never deploy with plain `void deploy` after adding one.
+
+## If something is missing
+
+- `INFISICAL_CLIENT_ID is not set`: the machine is not set up. Ask the maintainer to
+  follow module 8.8, "Per machine, once".
+- `Not logged in` from Void: the project is not connected to Cloudflare. Ask the
+  maintainer to run `npx void connect --platform cloudflare` once.
+- A key in an encryption role should not be rotated without a plan to re-encrypt the
+  data it protects. Mention that in the change that adds it.

@@ -7,5 +7,6 @@ export default defineConfig({
     name: "{{pancakes:name}}",
     workers_dev: true,
     preview_urls: false,
+    routes: [],
   },
 });

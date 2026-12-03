@@ -19,7 +19,8 @@
     "env/.env.schema"
   ],
   "replace": [
-    "docs/TECH_STACK.md"
+    "docs/TECH_STACK.md",
+    "scripts/secrets.mjs"
   ],
   "dependencies": [
     "svelte",
@@ -32,12 +33,11 @@
     "varlock"
   ],
   "setup": [
-    "pnpm run postinstall",
-    "pnpm run env"
+    "pnpm run postinstall"
   ],
   "next": [
     "pnpm run check && pnpm test && pnpm run build",
-    "git init && git add -A && git commit -m \"Start from KIFF template\"",
+    "git init && pnpm run secrets hook && git add -A && git commit -m \"Start from KIFF template\"",
     "Fill in docs/SPEC.md, then tell your agent: get started"
   ]
 }

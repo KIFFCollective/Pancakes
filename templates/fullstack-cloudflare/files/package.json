@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vp dev",
+    "dev": "varlock run -- vp dev",
     "build": "vp build",
     "preview": "vp preview",
     "check": "vp check",
@@ -12,12 +12,16 @@
     "test": "vp test run",
     "env": "varlock load --format env > .env",
     "db:generate": "void db generate",
-    "deploy": "void deploy",
-    "postinstall": "void prepare"
+    "deploy": "node scripts/secrets.mjs push && void deploy",
+    "postinstall": "void prepare && node scripts/secrets.mjs hook",
+    "secrets": "node scripts/secrets.mjs"
   },
   "dependencies": {},
   "devDependencies": {},
   "packageManager": "pnpm@{{pancakes:pnpm}}",
+  "secrets": {
+    "project": "3b0d8959-9c3f-4470-b4ee-4893a98081c9"
+  },
   "varlock": {
     "loadPath": "./env/"
   }
