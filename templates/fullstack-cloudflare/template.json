@@ -10,6 +10,14 @@
     "newsecret",
     "upgrade-deps"
   ],
+  "once": [
+    "pages/**",
+    "routes/**",
+    "server/**",
+    "test/**",
+    "env.ts",
+    "env/.env.schema"
+  ],
   "dependencies": [
     "svelte",
     "zod"
