@@ -8,14 +8,15 @@ If the maintainer says "get started", read `docs/roadmap/v1.md` and see where we
 ## Where things live
 
 - `docs/SPEC.md`: the stable contract. Project deltas from the stack are in section 12.
-- `docs/TECH_STACK.md`: the shared KIFF stack. Managed by `pancakes update`; do not edit it
-  here. Record stack findings in `docs/STACK_NOTES.md` instead (stack-note skill).
+- `docs/TECH_STACK.md`: the shared KIFF stack: tools, conventions, commands and known
+  traps. Managed by pancakes (`.pancakes.json`); do not edit it here. Record stack
+  findings in `docs/STACK_NOTES.md` instead (stack-note skill).
 - `docs/roadmap/v1.md`: milestones and checklists.
 - `docs/DECISIONS.md`: one entry per non-obvious choice, newest at the bottom.
 - `docs/TODO.md`: open work, flagged [Operator] (needs the maintainer) or [Agent].
 - `docs/REFERENCES.md`, `docs/ISSUES.md`: sources, and upstream bugs being tracked.
-- `env/.env.schema`: local development values (varlock).
-- `.agents/skills/`: task guides (new secret, upgrade dependencies, stack notes).
+- `.agents/skills/`: task guides (new secret, upgrade dependencies, stack notes, update
+  from the template).
 
 ## Session rules
 
@@ -25,27 +26,26 @@ If the maintainer says "get started", read `docs/roadmap/v1.md` and see where we
 - Use the latest release of every dependency that works with the project, with caret
   ranges. Never pin a version without a reason recorded in `docs/DECISIONS.md` and an
   [Agent] TODO to lift it (TECH_STACK section 3, version policy).
-- Read the relevant Void guide page (https://void.cloud/guide/, or the version-matched
-  copy in `node_modules/void/docs/`) before using any Void feature. If the docs and
-  SPEC disagree, trust the docs and report the difference.
+- Read the framework's own docs before using one of its features; `docs/TECH_STACK.md`
+  says where they are. If the docs and SPEC disagree, trust the docs and report the
+  difference.
 
 ## Style
 
 - Simple and readable beats clever and fast. Code should read like a good tutorial:
   small functions, clear names, comments that explain why. No jokes in comments.
-- Business logic lives in `server/services/`. Pages, routes and crons stay thin.
+- Business logic lives in one service layer (see `docs/TECH_STACK.md`). Entry points
+  such as pages, routes and scheduled jobs stay thin.
 - When simplicity and correctness conflict, flag the tradeoff in a comment and in your
   reply. Never silently pick either side.
 
 ## Safety
 
 - Never commit credentials. Never print or log secret values.
-- Local development values are yours to create (TECH_STACK module 8.8, newsecret skill).
-  Add a new one to `env/.env.schema` as `cache(randomHex(32))`, or as `infisical()` for a
-  real outside key, then run `pnpm run env`. Do not ask the maintainer for a
-  development secret.
-- Production secrets belong to the maintainer. Do not run `void secret` or `void deploy`;
-  list what is needed in `docs/TODO.md` as [Operator].
+- Local development values are yours to create. Follow the newsecret skill and
+  `docs/TECH_STACK.md`; do not ask the maintainer for a development secret.
+- Production secrets and deploys belong to the maintainer. Do not set production
+  secrets or deploy; list what is needed in `docs/TODO.md` as [Operator].
 
 ## End of session
 

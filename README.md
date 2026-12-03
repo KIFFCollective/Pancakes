@@ -27,7 +27,7 @@ stack's setup steps (for Full Stack Cloudflare: Void code generation, and `.env`
 the varlock schema). You get:
 
 - `.gitignore`, `.gitattributes`, `.editorconfig` and the stack's config files
-- `AGENTS.md` with the working rules, plus a `CLAUDE.md` that imports it
+- `AGENTS.md` with the working rules for coding agents
 - the docs set: `SPEC`, `roadmap/v1`, `DECISIONS`, `TODO`, `REFERENCES`, `ISSUES`,
   `STACK_NOTES` and the stack's `TECH_STACK.md`
 - agent skills in `.agents/skills/` and `.claude/skills/`
@@ -70,7 +70,7 @@ pnpm dlx github:KIFFCollective/Pancakes adopt fullstack-cloudflare
 `adopt` guesses the template variables from the project (package name, README heading,
 compatibility date), then:
 
-- adds the template files the project is missing (skills, `CLAUDE.md`, `STACK_NOTES.md`)
+- adds the template files the project is missing (skills, `AGENTS.md` if it has none, `STACK_NOTES.md`)
 - replaces the files the template owns (`docs/TECH_STACK.md` and the skills)
 - leaves every other file alone, even where it differs. Those differences count as your
   own edits from then on, so later updates merge on top of them
@@ -118,7 +118,7 @@ into your agent's skills folder.
 | Path | What it is |
 | --- | --- |
 | `cli/pancakes.mjs` | The CLI. Node and git only, no dependencies |
-| `templates/base/` | Docs set, `CLAUDE.md` and shared skills. Every stack extends it |
+| `templates/base/` | `AGENTS.md`, the docs set and shared skills. Every stack extends it |
 | `templates/<stack>/` | `template.json` (what it extends, skills, dependencies, setup steps) and `files/` |
 | `stacks/<stack>/docs/TECH_STACK.md` | The master stack doc, copied into projects as `docs/TECH_STACK.md` |
 | `skills/` | Agent skills |
