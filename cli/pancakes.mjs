@@ -162,6 +162,20 @@ function substitute(buffer, vars) {
   return Buffer.from(text, "utf8");
 }
 
+// A small glob: "**" matches across folders, "*" within one path segment.
+function globToRegExp(glob) {
+  const body = glob
+    .split(/(\*\*\/|\*\*|\*)/)
+    .map((part) => {
+      if (part === "**/") return "(?:.*/)?";
+      if (part === "**") return ".*";
+      if (part === "*") return "[^/]*";
+      return part.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
+    })
+    .join("");
+  return new RegExp(`^${body}$`);
+}
+
 // Resolve a stack's layers, base first: ["base", "fullstack-cloudflare"].
 function layerChain(src, sha, stack, seen = new Set()) {
   if (seen.has(stack)) fail(`template "${stack}" extends itself`);
@@ -177,7 +191,7 @@ function render(src, sha, stack, vars) {
   const layers = layerChain(src, sha, stack);
   const skillDirs = layers.findLast((l) => l.config.skillDirs)?.config.skillDirs || [".agents/skills"];
   const skills = new Set();
-  const meta = { dependencies: [], devDependencies: [], setup: [], next: [] };
+  const meta = { dependencies: [], devDependencies: [], setup: [], next: [], once: [], replace: [] };
 
   for (const { name, config } of layers) {
     const prefix = `templates/${name}/files/`;
@@ -202,7 +216,17 @@ function render(src, sha, stack, vars) {
       for (const dir of skillDirs) files.set(`${dir}/${skill}/${file.slice(prefix.length)}`, blob);
     }
   }
-  return { files, meta };
+  // "once" files are starter content: `new` writes them, then the project owns them.
+  // `update` and `adopt` never touch them.
+  const matching = (globs) => {
+    const rules = globs.map(globToRegExp);
+    return new Set([...files.keys()].filter((f) => rules.some((r) => r.test(f))));
+  };
+  const starter = matching(meta.once);
+  // "replace" files (and every skill) belong to the template: projects do not edit them,
+  // so `adopt` and `update` overwrite them instead of merging.
+  const owned = matching([...meta.replace, ...skillDirs.map((dir) => `${dir}/**`)]);
+  return { files, meta, starter, owned };
 }
 
 // ---------------------------------------------------------------- commands
@@ -328,11 +352,7 @@ function cmdUpdate(flags) {
   const state = readState(dir);
 
   // Refuse to touch uncommitted work, so `git diff` shows exactly what the update did.
-  const inRepo = run("git", ["-C", dir, "rev-parse", "--is-inside-work-tree"], { allowFail: true }).status === 0;
-  if (inRepo && !flags.force) {
-    const dirty = git(dir, ["status", "--porcelain"]).stdout.trim();
-    if (dirty) fail("the project has uncommitted changes. Commit or stash them first (or pass --force).");
-  }
+  requireCleanTree(dir, flags);
 
   const src = openSource(flags.source || state.source);
   const next = resolveRef(src, flags.ref || state.track);
@@ -344,7 +364,7 @@ function cmdUpdate(flags) {
   const old = render(src, state.ref, state.stack, state.vars);
   const now = render(src, next, state.stack, state.vars);
   const labels = ["project", `template ${state.ref.slice(0, 7)}`, `template ${next.slice(0, 7)}`];
-  const report = { updated: [], added: [], removed: [], conflicts: [], kept: [], skipped: [] };
+  const report = { updated: [], replaced: [], added: [], removed: [], conflicts: [], kept: [], skipped: [] };
 
   const paths = new Set([...old.files.keys(), ...now.files.keys()]);
   for (const file of [...paths].sort()) {
@@ -353,6 +373,7 @@ function cmdUpdate(flags) {
     const after = now.files.get(file);
     const current = fs.existsSync(out) ? fs.readFileSync(out) : null;
 
+    if (old.starter.has(file) || now.starter.has(file)) continue; // starter content, the project owns it
     if (before && after && before.equals(after)) continue; // the template did not change it
 
     if (!after) {
@@ -376,6 +397,11 @@ function cmdUpdate(flags) {
     }
 
     if (current.equals(after)) continue;
+    if (now.owned.has(file)) {
+      fs.writeFileSync(out, after);
+      report.replaced.push(before && !current.equals(before) ? `${file} (local edits overwritten)` : file);
+      continue;
+    }
     if (isBinary(current) || isBinary(after)) {
       fs.writeFileSync(`${out}.pancakes-new`, after);
       report.conflicts.push(`${file} (binary; template version in ${file}.pancakes-new)`);
@@ -390,27 +416,156 @@ function cmdUpdate(flags) {
 
   writeState(dir, { ...state, ref: next });
 
-  const section = (title, items) => {
-    if (items.length) console.log(`\n${title}:\n${items.map((i) => `  ${i}`).join("\n")}`);
-  };
   console.log(`Updated ${state.stack} from ${state.ref.slice(0, 7)} to ${next.slice(0, 7)}.`);
-  section("Merged", report.updated);
-  section("Added", report.added);
-  section("Removed (unchanged locally)", report.removed);
-  section("Dropped by the template but changed locally, kept", report.kept);
-  section("Deleted locally, left deleted", report.skipped);
-  section("CONFLICTS, resolve the <<<<<<< markers", report.conflicts);
-
-  const pkgFile = path.join(dir, "package.json");
-  if (fs.existsSync(pkgFile)) {
-    const pkg = JSON.parse(fs.readFileSync(pkgFile, "utf8"));
-    const missing = (names, field) => names.filter((n) => !(pkg[field] && n in pkg[field]));
-    const deps = missing(now.meta.dependencies, "dependencies");
-    const devDeps = missing(now.meta.devDependencies, "devDependencies");
-    if (deps.length) console.log(`\nNew dependencies: pnpm add ${deps.join(" ")}`);
-    if (devDeps.length) console.log(`New dev dependencies: pnpm add -D ${devDeps.join(" ")}`);
-  }
+  printList("Merged", report.updated);
+  printList("Replaced (owned by the template)", report.replaced);
+  printList("Added", report.added);
+  printList("Removed (unchanged locally)", report.removed);
+  printList("Dropped by the template but changed locally, kept", report.kept);
+  printList("Deleted locally, left deleted", report.skipped);
+  printList("CONFLICTS, resolve the <<<<<<< markers", report.conflicts);
+  printMissingDependencies(dir, now.meta);
   if (report.conflicts.length) process.exitCode = 2;
+}
+
+function requireCleanTree(dir, flags) {
+  const inRepo = run("git", ["-C", dir, "rev-parse", "--is-inside-work-tree"], { allowFail: true }).status === 0;
+  if (!inRepo || flags.force) return;
+  const dirty = git(dir, ["status", "--porcelain"]).stdout.trim();
+  if (dirty) fail("the project has uncommitted changes. Commit or stash them first (or pass --force).");
+}
+
+function printList(title, items) {
+  if (items.length) console.log(`\n${title}:\n${items.map((item) => `  ${item}`).join("\n")}`);
+}
+
+// Template dependencies the project's package.json does not list yet.
+function printMissingDependencies(dir, meta) {
+  const pkgFile = path.join(dir, "package.json");
+  if (!fs.existsSync(pkgFile)) return;
+  const pkg = JSON.parse(fs.readFileSync(pkgFile, "utf8"));
+  const has = (name) => Boolean(pkg.dependencies?.[name] || pkg.devDependencies?.[name]);
+  const deps = meta.dependencies.filter((name) => !has(name));
+  const devDeps = meta.devDependencies.filter((name) => !has(name));
+  if (deps.length) console.log(`\nTemplate dependencies missing: pnpm add ${deps.join(" ")}`);
+  if (devDeps.length) console.log(`Template dev dependencies missing: pnpm add -D ${devDeps.join(" ")}`);
+}
+
+// Guess template variables from an existing project, so rendered files match it.
+function inferVars(dir, stack, flags) {
+  const read = (file) => {
+    const full = path.join(dir, file);
+    return fs.existsSync(full) ? fs.readFileSync(full, "utf8") : "";
+  };
+  const pkg = read("package.json") ? JSON.parse(read("package.json")) : {};
+  const heading = read("README.md").match(/^#\s+(.+)$/m)?.[1]?.trim();
+  const compat = read("void.config.ts").match(/compatibility_date:\s*["'](\d{4}-\d{2}-\d{2})["']/)?.[1];
+  const pnpmField = String(pkg.packageManager || "").match(/^pnpm@(.+)$/)?.[1];
+  return {
+    name: flags.name || pkg.name || slugify(path.basename(dir)),
+    title: flags.title || heading || pkg.name || path.basename(dir),
+    date: localDate(),
+    compatDate: compat || localDate(-14),
+    stack,
+    pnpm: pnpmField || pnpmVersion(),
+  };
+}
+
+// Connect an existing project to a stack template. Adds the template files the project
+// is missing and records the template commit. Files that exist in both are left alone:
+// from now on their differences count as local edits, so later updates merge on top.
+function cmdAdopt(positional, flags) {
+  const [stack] = positional;
+  if (!stack) fail('usage: pancakes adopt <stack> [--dir <project>] [--title "My App"]');
+  const dir = path.resolve(flags.dir || ".");
+  if (fs.existsSync(path.join(dir, STATE_FILE))) fail(`${STATE_FILE} already exists; use "pancakes update".`);
+  requireCleanTree(dir, flags);
+
+  const source = flags.source || process.env.PANCAKES_SOURCE || DEFAULT_SOURCE;
+  const src = openSource(source);
+  const sha = resolveRef(src, flags.ref);
+  if (!listStacks(src, sha).includes(stack)) {
+    fail(`unknown stack "${stack}". Try: ${listStacks(src, sha).join(", ")}`);
+  }
+
+  const vars = inferVars(dir, stack, flags);
+  const { files, meta, starter, owned } = render(src, sha, stack, vars);
+  const added = [];
+  const replaced = [];
+  const differs = [];
+  const starterSkipped = [];
+  let same = 0;
+
+  for (const file of [...files.keys()].sort()) {
+    const out = path.join(dir, file);
+    const exists = fs.existsSync(out);
+    const write = () => {
+      fs.mkdirSync(path.dirname(out), { recursive: true });
+      fs.writeFileSync(out, files.get(file));
+    };
+    if (starter.has(file)) {
+      if (!exists) starterSkipped.push(file);
+    } else if (!exists) {
+      write();
+      added.push(file);
+    } else if (fs.readFileSync(out).equals(files.get(file))) same++;
+    else if (owned.has(file)) {
+      write();
+      replaced.push(file);
+    } else differs.push(file);
+  }
+
+  writeState(dir, {
+    source: fs.existsSync(source) ? path.resolve(source) : source,
+    ...(flags.ref ? { track: flags.ref } : {}),
+    stack,
+    ref: sha,
+    vars,
+  });
+
+  console.log(`Adopted ${stack} at ${sha.slice(0, 7)} as "${vars.title}". Files already matching: ${same}.`);
+  printList("Added", added);
+  printList("Replaced (owned by the template; see git diff)", replaced);
+  printList("Differ from the template (kept yours; compare with: pancakes diff <file>)", differs);
+  printList("Starter files not added (new projects get these; yours are your own)", starterSkipped);
+  printMissingDependencies(dir, meta);
+  console.log(`\nCheck the guessed variables in ${STATE_FILE}, review with git status and git diff, then commit.`);
+}
+
+// Show how project files differ from the template at the project's recorded commit.
+function cmdDiff(positional, flags) {
+  const dir = path.resolve(flags.dir || ".");
+  const state = readState(dir);
+  const src = openSource(flags.source || state.source);
+  const { files, starter } = render(src, state.ref, state.stack, state.vars);
+  const wanted = positional.length
+    ? positional.map((file) => file.replaceAll("\\", "/"))
+    : [...files.keys()].filter((file) => !starter.has(file)).sort();
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pancakes-diff-"));
+  let differences = 0;
+
+  for (const file of wanted) {
+    const template = files.get(file);
+    const out = path.join(dir, file);
+    if (!template) {
+      console.log(`${file}: not in the template`);
+    } else if (!fs.existsSync(out)) {
+      console.log(`${file}: missing in the project`);
+      differences++;
+    } else if (!fs.readFileSync(out).equals(template)) {
+      const copy = path.join(tmp, file);
+      fs.mkdirSync(path.dirname(copy), { recursive: true });
+      fs.writeFileSync(copy, template);
+      const color = process.stdout.isTTY ? "always" : "never";
+      const result = run("git", ["diff", "--no-index", "--no-prefix", `--color=${color}`, copy, out], { allowFail: true });
+      // Drop git's header lines, which show the temporary path.
+      const body = result.stdout.split("\n").slice(4).join("\n");
+      process.stdout.write(`\n=== ${file} (- template ${state.ref.slice(0, 7)}, + project)\n${body}`);
+      differences++;
+    }
+  }
+  fs.rmSync(tmp, { recursive: true, force: true });
+  if (!differences) console.log("No differences from the template.");
 }
 
 // ---------------------------------------------------------------- main
@@ -421,6 +576,9 @@ const HELP = `pancakes: KIFF tech stack templates
   pancakes new <stack> <folder>          create a project folder
       --title "My App"   display name (default: folder name)
       --no-install       skip pnpm add (dependencies install at their latest)
+  pancakes adopt <stack>                 connect an existing project to a stack
+      --title "My App"   display name (default: README heading or package name)
+  pancakes diff [file...]                compare project files with the template
   pancakes status                        show template changes since the project's ref
   pancakes update                        merge template changes into this project
       --force            allow uncommitted changes
@@ -435,6 +593,12 @@ switch (command) {
     break;
   case "new":
     cmdNew(positional, flags);
+    break;
+  case "adopt":
+    cmdAdopt(positional, flags);
+    break;
+  case "diff":
+    cmdDiff(positional, flags);
     break;
   case "status":
     cmdStatus(flags);

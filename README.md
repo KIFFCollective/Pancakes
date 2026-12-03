@@ -57,12 +57,35 @@ pnpm dlx github:KIFFCollective/Pancakes update   # merge it into this project
 kept and only real clashes show up as normal `<<<<<<<` conflict markers. It refuses to
 run with uncommitted changes, so `git diff` afterwards shows exactly what it did.
 
+## Existing projects
+
+Connect a project that was not made with Pancakes:
+
+```sh
+cd my-existing-app
+pnpm dlx github:KIFFCollective/Pancakes adopt fullstack-cloudflare
+```
+
+`adopt` guesses the template variables from the project (package name, README heading,
+compatibility date), then:
+
+- adds the template files the project is missing (skills, `CLAUDE.md`, `STACK_NOTES.md`)
+- replaces the files the template owns (`docs/TECH_STACK.md` and the skills)
+- leaves every other file alone, even where it differs. Those differences count as your
+  own edits from then on, so later updates merge on top of them
+- skips starter files such as the sample page and test
+
+It lists the files that differ. `pancakes diff <file>` shows how; copy over what you
+want, then commit.
+
 ## Commands
 
 | Command | Does |
 | --- | --- |
 | `pancakes list` | List the stacks |
 | `pancakes new <stack> <folder>` | Create a project. `--title "My App"`, `--no-install` |
+| `pancakes adopt <stack>` | Connect an existing project. `--title "My App"` |
+| `pancakes diff [file...]` | Show how project files differ from the template |
 | `pancakes status` | Show template changes since the project's recorded commit |
 | `pancakes update` | Merge those changes into the project. `--force` allows a dirty tree |
 
@@ -98,6 +121,10 @@ into your agent's skills folder.
 | `templates/<stack>/` | `template.json` (what it extends, skills, dependencies, setup steps) and `files/` |
 | `stacks/<stack>/docs/TECH_STACK.md` | The master stack doc, copied into projects as `docs/TECH_STACK.md` |
 | `skills/` | Agent skills |
+
+`template.json` can also list `once` (starter files: `new` writes them, then the project
+owns them and `update` leaves them alone) and `replace` (files the template owns:
+`update` overwrites them instead of merging). Skills are always template-owned.
 
 In `files/`, a path segment starting with `_` becomes a dot (`_gitignore` is
 `.gitignore`), and placeholders such as `{{pancakes:title}}`, `{{pancakes:name}}` and
