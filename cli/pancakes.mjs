@@ -191,7 +191,7 @@ function render(src, sha, stack, vars) {
   const layers = layerChain(src, sha, stack);
   const skillDirs = layers.findLast((l) => l.config.skillDirs)?.config.skillDirs || [".agents/skills"];
   const skills = new Set();
-  const meta = { dependencies: [], devDependencies: [], setup: [], next: [], once: [] };
+  const meta = { dependencies: [], devDependencies: [], setup: [], next: [], once: [], replace: [] };
 
   for (const { name, config } of layers) {
     const prefix = `templates/${name}/files/`;
@@ -218,9 +218,15 @@ function render(src, sha, stack, vars) {
   }
   // "once" files are starter content: `new` writes them, then the project owns them.
   // `update` and `adopt` never touch them.
-  const onceRules = meta.once.map(globToRegExp);
-  const starter = new Set([...files.keys()].filter((f) => onceRules.some((r) => r.test(f))));
-  return { files, meta, starter };
+  const matching = (globs) => {
+    const rules = globs.map(globToRegExp);
+    return new Set([...files.keys()].filter((f) => rules.some((r) => r.test(f))));
+  };
+  const starter = matching(meta.once);
+  // "replace" files (and every skill) belong to the template: projects do not edit them,
+  // so `adopt` and `update` overwrite them instead of merging.
+  const owned = matching([...meta.replace, ...skillDirs.map((dir) => `${dir}/**`)]);
+  return { files, meta, starter, owned };
 }
 
 // ---------------------------------------------------------------- commands
@@ -358,7 +364,7 @@ function cmdUpdate(flags) {
   const old = render(src, state.ref, state.stack, state.vars);
   const now = render(src, next, state.stack, state.vars);
   const labels = ["project", `template ${state.ref.slice(0, 7)}`, `template ${next.slice(0, 7)}`];
-  const report = { updated: [], added: [], removed: [], conflicts: [], kept: [], skipped: [] };
+  const report = { updated: [], replaced: [], added: [], removed: [], conflicts: [], kept: [], skipped: [] };
 
   const paths = new Set([...old.files.keys(), ...now.files.keys()]);
   for (const file of [...paths].sort()) {
@@ -391,6 +397,11 @@ function cmdUpdate(flags) {
     }
 
     if (current.equals(after)) continue;
+    if (now.owned.has(file)) {
+      fs.writeFileSync(out, after);
+      report.replaced.push(before && !current.equals(before) ? `${file} (local edits overwritten)` : file);
+      continue;
+    }
     if (isBinary(current) || isBinary(after)) {
       fs.writeFileSync(`${out}.pancakes-new`, after);
       report.conflicts.push(`${file} (binary; template version in ${file}.pancakes-new)`);
@@ -407,6 +418,7 @@ function cmdUpdate(flags) {
 
   console.log(`Updated ${state.stack} from ${state.ref.slice(0, 7)} to ${next.slice(0, 7)}.`);
   printList("Merged", report.updated);
+  printList("Replaced (owned by the template)", report.replaced);
   printList("Added", report.added);
   printList("Removed (unchanged locally)", report.removed);
   printList("Dropped by the template but changed locally, kept", report.kept);
@@ -477,8 +489,9 @@ function cmdAdopt(positional, flags) {
   }
 
   const vars = inferVars(dir, stack, flags);
-  const { files, meta, starter } = render(src, sha, stack, vars);
+  const { files, meta, starter, owned } = render(src, sha, stack, vars);
   const added = [];
+  const replaced = [];
   const differs = [];
   const starterSkipped = [];
   let same = 0;
@@ -486,14 +499,20 @@ function cmdAdopt(positional, flags) {
   for (const file of [...files.keys()].sort()) {
     const out = path.join(dir, file);
     const exists = fs.existsSync(out);
+    const write = () => {
+      fs.mkdirSync(path.dirname(out), { recursive: true });
+      fs.writeFileSync(out, files.get(file));
+    };
     if (starter.has(file)) {
       if (!exists) starterSkipped.push(file);
     } else if (!exists) {
-      fs.mkdirSync(path.dirname(out), { recursive: true });
-      fs.writeFileSync(out, files.get(file));
+      write();
       added.push(file);
     } else if (fs.readFileSync(out).equals(files.get(file))) same++;
-    else differs.push(file);
+    else if (owned.has(file)) {
+      write();
+      replaced.push(file);
+    } else differs.push(file);
   }
 
   writeState(dir, {
@@ -504,8 +523,9 @@ function cmdAdopt(positional, flags) {
     vars,
   });
 
-  console.log(`Adopted ${stack} at ${sha.slice(0, 7)} as "${vars.title}". ${same} files already match.`);
+  console.log(`Adopted ${stack} at ${sha.slice(0, 7)} as "${vars.title}". Files already matching: ${same}.`);
   printList("Added", added);
+  printList("Replaced (owned by the template; see git diff)", replaced);
   printList("Differ from the template (kept yours; compare with: pancakes diff <file>)", differs);
   printList("Starter files not added (new projects get these; yours are your own)", starterSkipped);
   printMissingDependencies(dir, meta);

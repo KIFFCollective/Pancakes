@@ -18,6 +18,9 @@
     "env.ts",
     "env/.env.schema"
   ],
+  "replace": [
+    "docs/TECH_STACK.md"
+  ],
   "dependencies": [
     "svelte",
     "zod"
