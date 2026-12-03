@@ -6,7 +6,9 @@ Last checked: 2026-12-02. Versions in section 3 come from Postarella's Void `1.1
 upgrade (2026-12-01, single app, npm) and Bouncer (pnpm workspaces, Better Auth
 `1.7.29`). The section 5 pnpm settings were proven at those versions on 2026-12-02 in a
 sample single app (install, `check`, `test`, `build`, `db generate`, `vp dev`). Items
-still marked VERIFY are not yet proven.
+still marked VERIFY are not yet proven. Release notes of every listed component were
+read on 2026-12-02 (Void 1.5 to 1.12, Vite+ 1.5 to 1.8, hono, Better Auth 1.7.19 to
+1.7.29, MCP SDK 2.4.0, pnpm 12.17 to 12.26, Svelte 5.58 to 5.60, svelte-check).
 
 ## 1. How to use this file
 
@@ -47,12 +49,12 @@ still marked VERIFY are not yet proven.
 | Toolchain       | Vite+ (`vite-plus`, `vp` CLI): Vite, Vitest, Oxlint, Oxfmt   | `1.8.0`         | `vite` is overridden in `pnpm-workspace.yaml` to `npm:@voidzero-dev/vite-plus-core@8.3.8001`   |
 | Language        | TypeScript 7, strict                                         | `7.0.2`         | Type-checked by `vp check` (`.ts` files only, see 9.4)                                         |
 | UI              | Svelte 5 through Void pages (`@void/svelte`, `voidSvelte()`) | `5.57.2`        | `@void/svelte` matches the Void version. Server-rendered loaders and actions first. No React, no UI kits, no client state libraries |
-| Server routes   | Void `routes/` (Hono underneath)                             | hono `4.13.19`  | Void 1.12.2 pins hono to `>=4.13.19 <4.13.20`. Handlers may return a raw `Response`            |
+| Server routes   | Void `routes/` (Hono underneath)                             | hono `4.13.19`  | Void 1.12.2 pins hono to `>=4.13.19 <4.13.20`, so the 4.13.20 to 4.13.23 hardening and security releases wait for a Void release (see 9.33). Handlers may return a raw `Response` |
 | Validation      | `zod`                                                        | `4.6.7`         | Env, forms, and tool inputs                                                                    |
 | Database        | D1 + Drizzle via `void/db`                                   | via Void        | Migrations from `void db generate`, committed                                                  |
 | IDs             | UUID v7                                                      | n/a             | Workers only has `crypto.randomUUID()` (v4). Ask before adding a package                       |
 | Dates           | Plain `Date` and numbers                                     | n/a             | Do not use `Temporal`; it is not available in Workers and we dropped it (2026-11-26)           |
-| Secrets         | `env.ts` + `void secret put`                                 | n/a             | Never committed, never logged                                                                  |
+| Secrets         | `env.ts` + `void secret put`                                 | n/a             | Never committed, never logged. Local dev values: module 8.8                                    |
 | Deploy          | `void deploy`                                                | n/a             | Commit `void.lock.json`. Debug deploys with `void project logs`                                |
 | Versioning      | Semantic Versioning, first release `0.1.0`                   | n/a             | Until `1.0.0`, minor versions may break things                                                 |
 
@@ -102,7 +104,7 @@ only the marked parts. Postarella and Hoard still use npm, so do not take
 | `pnpm-workspace.yaml` | overrides and `allowBuilds` (see below)                                      | `packages` (multi-package repos only)   |
 | `.editorconfig`       | UTF-8, LF, two-space indent; Markdown keeps trailing spaces                  | nothing                                 |
 | `.gitattributes`      | `* text=auto eol=lf`, binaries marked, lockfile and migration meta generated | nothing                                 |
-| `.gitignore`          | ignores `.void/`, `.wrangler/`, `.void-wrangler.jsonc`, `.env*`, `dist/`, `.cloudflare/` | nothing                     |
+| `.gitignore`          | ignores `.void/`, `.wrangler/`, `.void-wrangler.jsonc`, `.env*` (keeps `.env.example`, `.env.schema`), `dist/`, `.cloudflare/` | nothing                     |
 | `tsconfig.json`       | extends `.void/tsconfig.json`, strict, `allowImportingTsExtensions`          | `include` list                          |
 | `vite.config.ts`      | Void plugins, type-aware lint, fmt ignores                                   | `fmt.ignorePatterns`                    |
 | `void.config.ts`      | compatibility date and flags; `cloudflare` traffic settings (trap 9.22)      | date; flags only if a module needs them |
@@ -233,11 +235,27 @@ other company apps, use module 8.7 instead and do not add this module.
   Worker instances share one count. Void only rate limits deployed requests.
 - Routes and pages that need the auth instance itself call `getAuth(c)` from
   `void/auth` (Void 1.7.0 and later, void#661). Do not read `c.get("__voidAuth")`.
+  Since Void 1.10.0, `getAuth(c).api` calls send their cookies to the browser, so
+  `getAuth(c).api.signUpEmail()` signs the current browser in. To create an account for
+  someone else, use the admin plugin's `createUser`.
+- To reject a sign-up, throw from `databaseHooks.user.create.before`. Since Better Auth
+  1.7.21, an error thrown from `sendVerificationEmail` is only logged and the sign-up
+  still succeeds.
 
 ### 8.2 Remote MCP server
 
 - Stateless route with the official SDK v2 (`@modelcontextprotocol/server` `2.3.1`,
-  `createMcpHandler`, default `legacy: "stateless"`). No Durable Objects.
+  `createMcpHandler`, default `legacy: "stateless"`). No Durable Objects. `2.4.0` is out
+  (2026-10-23) but not yet tried here. Its upgrade notes: `x-mcp-header` on a `number`
+  parameter is rejected, an `outputSchema` built from `z.object(...).meta({ id })` is no
+  longer wrapped in `{ result }`, and the bundled Ajv rejects `$id` or `$ref` values with
+  an invalid URI scheme.
+- Better Auth 1.7.23 changed `requireMcpAuth` to read signing keys from the auth
+  instance instead of over HTTP, and fixed its 500 on Workers that cannot fetch their
+  own hostname. VERIFY whether `global_fetch_strictly_public` (9.1) is still needed for
+  MCP once a project is on Better Auth 1.7.23 or later. If a project uses DPoP
+  (`createMcpProtectedRequestHandler`), set `dpop.replayStore` to a shared store such as
+  `createDpopReplayStore(internalAdapter)`; the default is in memory per instance.
 - OAuth: Better Auth `mcp()` plugin plus `jwt()`. Do not also add `oauthProvider()`.
   Add `@better-auth/oauth-provider` as a direct dependency only if pages import its
   client plugin.
@@ -259,8 +277,12 @@ other company apps, use module 8.7 instead and do not add this module.
   the local trigger endpoint `/__void/scheduled`.
 - Queues: Void `queues/`. Void configures no dead-letter queue (trap 9.9). Test with
   `/__void/queue`.
-- Reads that decide what work to do must use the D1 primary
-  (`withSession("first-primary")`), because Void turns on read replication.
+- D1 read replication: Void 1.11.0 added `database.readReplication`, and new databases
+  default to replication off. Databases created before that may already have replicas,
+  so set `database.readReplication: false` in `void.config.ts` and redeploy unless the
+  app is written for replicas. With replication on, reads that decide what work to do
+  must use the primary (`withSession("first-primary")`, or
+  `createDb(env.DB, { session: "first-primary" })` since Void 1.8.0).
 - WebSocket rooms: reach a room from a route, auth hook, queue consumer or cron with
   `getRoom()` from `void/ws/server` (documented at Void 1.12.2; earlier versions had no
   public way). Per-connection state: trap 9.11.
@@ -297,7 +319,8 @@ Source: `node_modules/void/docs/guide/sandboxes.md` and `reference/config.md` (`
   Void routes return a structured 429 when it is uncaught. In queue consumers, catch
   it and `msg.retry({ delaySeconds })`.
 - Custom image: set `sandbox.image` (a Dockerfile path) and `sandbox.instanceType`
-  (`lite`, `standard-1` to `standard-4`; `standard-4` is 4 vCPU, 12 GiB) in
+  (`lite`, `basic` with 1 GiB since Void 1.10.0, `standard-1` to `standard-4`;
+  `standard-4` is 4 vCPU, 12 GiB) in
   `void.config.ts`. One `sandbox` block per app, so one size for every sandbox.
 - Keep the image in a top-level `container/` folder with its own `package.json`,
   outside the Void app build.
@@ -404,6 +427,129 @@ repo's `docs/SPEC.md`.
 - The app must be served on a subdomain of the shared cookie domain to receive the
   session cookie.
 
+### 8.8 Local development secrets (Varlock + Infisical)
+
+Use when the app needs any local value beyond what Void creates itself (Void makes
+`BETTER_AUTH_SECRET`). The goal: an agent never stops to ask the operator for a
+development secret. Verified in Postarella with varlock 1.25.0,
+`@varlock/infisical-plugin` 2.1.3 and Infisical CLI 0.45.17. Production is unchanged:
+the operator runs `void secret` (module 8.1, trap 9.12).
+
+**Which tool holds what**
+
+| Value                                                       | Where it lives                                    | Who makes it               |
+| ----------------------------------------------------------- | ------------------------------------------------- | -------------------------- |
+| Project-made dev value (session key, signing key, password) | `env/.env.schema` as `cache(randomHex(32))`       | The agent, no human needed |
+| Real outside key for dev (third-party API token)            | Infisical Cloud, read with `infisical()`          | Operator or agent (CLI)    |
+| Credential an agent uses in its own tool calls              | Executor                                          | Operator                   |
+| Production value                                            | `void secret put` / `void secret sync`            | Operator only              |
+
+Cloudflare Secrets Store is not adopted: it is account-wide, in beta, its values cannot
+be read back, Varlock has no plugin for it and Void's secret upload has no case for it.
+Do not use `varlock-wrangler` or Varlock's deploy features; Void owns deploys.
+
+**Project setup**
+
+- `pnpm add -D varlock@1.25.0`.
+- The schema lives at `env/.env.schema`, not the repo root. Void 1.12.2 refuses to start
+  with a root `.env.schema` ("void/env supports one local file: .env").
+- `package.json`:
+  ```json
+  "scripts": { "env": "varlock load --format env > .env" },
+  "varlock": { "loadPath": "./env/" }
+  ```
+  Wrap scripts that need values outside Void (smoke tests, seeders) as
+  `varlock run -- node scripts/x.ts`.
+- `.gitignore` needs `!.env.schema` after `.env.*`, or the schema is silently ignored
+  (section 5 template has it).
+- `.env` stays untracked. It is a build output of `pnpm run env`; regenerate it, never
+  hand-edit it.
+
+Minimal schema:
+
+```env
+# Local development values. Run `pnpm run env` to write .env.
+# Production secrets use `void secret put`; never reuse these values there.
+#
+# @defaultSensitive=true @defaultRequired=true
+# ---
+
+# Signs session cookies in dev. Stable per machine, encrypted in ~/.config/varlock/cache.
+COOL_APP_SECRET_KEY=cache(randomHex(32))
+
+# @sensitive=false
+APP_OWNER_EMAIL=owner@example.test
+```
+
+`cache(...)` keys the stored value by the schema's absolute path and the expression, so
+the value survives reruns but differs per machine and per checkout. Changing the
+expression makes a new value.
+
+**Shared outside keys (Infisical)**
+
+Add this block only when the project actually reads a key from Infisical. Contributors
+without Infisical credentials cannot run `pnpm run env` once it is there.
+
+```env
+# @plugin(@varlock/infisical-plugin)
+# @initInfisical(projectId="<infisical project id>", environment=dev, clientId=$INFISICAL_CLIENT_ID, clientSecret=$INFISICAL_CLIENT_SECRET)
+# ---
+# @type=infisicalClientId @internal
+INFISICAL_CLIENT_ID=
+# @type=infisicalClientSecret @sensitive @internal
+INFISICAL_CLIENT_SECRET=
+
+STRIPE_TEST_KEY=infisical()
+```
+
+- `pnpm add -D @varlock/infisical-plugin@2.1.3`.
+- `projectId` must be quoted. Unquoted, the plugin fails with "Project ID and environment
+  must be configured".
+- `infisical()` reads the key with the item's own name. `infisical("NAME", "/path")` is
+  broken in 2.1.3: the first argument is read as an instance id. For a folder, set
+  `secretPath="/folder"` on `@initInfisical`, or use a second named instance.
+- `@setValuesBulk(infisicalBulk())` fills only keys already declared in the schema. It
+  does not add new ones.
+- `@internal` keeps the Infisical credentials out of `.env`.
+
+Per machine, once (operator):
+
+1. Install the CLI: `winget install infisical.infisical` (macOS: `brew install infisical/get-cli/infisical`).
+2. In Infisical, create a machine identity with Universal Auth and the Developer role on
+   the project, dev environment only.
+3. Set user environment variables `INFISICAL_CLIENT_ID`, `INFISICAL_CLIENT_SECRET` and
+   `VARLOCK_TELEMETRY_DISABLED=1`.
+4. Restart the terminal and Claude Code. New user variables and the winget PATH entry are
+   not seen by already running processes.
+
+Agent commands (PowerShell; values are never printed):
+
+```powershell
+$env:INFISICAL_TOKEN = infisical login --method=universal-auth --client-id $env:INFISICAL_CLIENT_ID --client-secret $env:INFISICAL_CLIENT_SECRET --plain --silent
+# store a key the operator pasted into a file or that the agent generated
+infisical secrets set "NAME=value" --env dev --projectId <id> --path / --silent
+# list names (the JSON contains values; select names only)
+infisical secrets-manager secrets get --env dev --projectId <id> --path / --recursive -o json --silent |
+  ConvertFrom-Json | ForEach-Object secretKey
+infisical secrets delete NAME --type shared --env dev --projectId <id> --path / --silent
+```
+
+`infisical secrets get` with no names errors; use the `secrets-manager` form to list.
+
+**Deploy**
+
+1. `void env check --remote` lists what production is missing.
+2. The operator sets each value in a separate terminal (trap 9.12):
+   `openssl rand -hex 32 | void secret put NAME`, or `void secret sync <file> --yes`.
+3. Never copy a dev value from `.env` or Infisical dev into production.
+
+**Gotchas**
+
+- Varlock warns on short sensitive values. Use at least `randomHex(32)`.
+- A shell environment variable fills an empty schema item. A required item with no value
+  fails with "Invalid env vars"; `varlock load --agent` shows which, redacted.
+- Telemetry: `VARLOCK_TELEMETRY_DISABLED=1` or `varlock telemetry disable`.
+
 ## 9. Known traps
 
 1. **Worker fetching its own URL returns 404.** Cloudflare routes a Worker's fetch to its
@@ -413,8 +559,15 @@ repo's `docs/SPEC.md`.
    `core.autocrlf=true`. The `.gitattributes` and `.editorconfig` in section 5 fix it.
 3. **`void db generate` loads `auth.ts` with Node**, so local imports need explicit `.ts`
    extensions and `allowImportingTsExtensions`.
-4. **`svelte-check` does not support TypeScript 7.** `.svelte` files are not type-checked.
-   Keep logic in `.ts` files so it is checked; revisit when `svelte-check` catches up.
+4. **`vp check` does not type-check `.svelte` files.** Keep logic in `.ts` files so it is
+   checked. `svelte-check` 4.7.9 can now check them with TypeScript 7 through `--tsgo`,
+   but it needs TypeScript 6 installed as `typescript` and TypeScript 7 under an alias:
+   `pnpm add -D svelte-check typescript@~6 "@typescript/native@npm:typescript@7.0.2"`,
+   then `svelte-check --tsgo`. Tried on 2026-12-02: it found a planted type error in a
+   `.svelte` file, and `vp check`, `vp test` and `vp build` still passed (Vite+ checks with
+   its own bundled tsrs). Not adopted yet: it adds two dev dependencies and puts
+   TypeScript 6 under the `typescript` name. Without `typescript@6` it crashes with
+   "Cannot read properties of undefined (reading 'newLine')".
 5. **Node version.** Void 1.12 needs Node `^24.22.0 || >=26.12.0`; `void prepare` exits on
    Node 25. Use Node 26 LTS (or 24 LTS) locally and in CI. On Windows, an old system
    Node can still win on `PATH` in shells that do not load nvm; check `node -v`.
@@ -444,6 +597,9 @@ repo's `docs/SPEC.md`.
     `wrangler delete --name <worker> --config .void-wrangler.jsonc`), set the secrets
     again in a real terminal, check them with `void secret list`, then deploy. Claude
     Code's own permission rules also block it from writing secrets, which is correct.
+    Since Void 1.5.0, `void secret sync <file> --yes` skips the question for scripts and
+    CI, and a cancelled secret command exits non-zero. Void 1.8.0 fixed a race between
+    `void secret put` and the first Cloudflare deploy.
 13. **Void infers bindings only from scanned folders.** Native apps scan `routes/`,
     `middleware/`, `queues/`, `pages/`, `crons/`, `email/` and `src/`, not `server/`
     (still true at 1.12.2). A `void/ai` import that only lives in `server/` gives "ai:
@@ -480,7 +636,8 @@ repo's `docs/SPEC.md`.
 19. **A failed Void page action answers 200, not 4xx.** A `ValidationError` re-renders the
     page with status 200 and puts the field errors in the `__VOID_PAGE_DATA__` JSON
     (`errors`), even for a JSON request. Smoke scripts must read the errors, not the
-    status (Void 1.4.0).
+    status (Void 1.4.0). Void 1.10.0 stopped Pages from replacing statuses set by loaders
+    and middleware with 200; VERIFY whether a failed action still answers 200.
 20. **Better Auth invitations need a verified email.** `listUserInvitations` refuses any
     session whose `emailVerified` is false (`EMAIL_VERIFICATION_REQUIRED_FOR_INVITATION`),
     with no option to turn it off (Better Auth 1.7.18). Without email sending, nothing
@@ -511,7 +668,8 @@ repo's `docs/SPEC.md`.
     (`application/x-www-form-urlencoded`) gets `400 Invalid JSON body`. Read such forms
     with `c.req.parseBody()` and validate them with zod yourself. Native forms are needed
     when the last redirect goes to another origin, because Void's client uses `fetch`,
-    which cannot follow it (Void 1.4.0).
+    which cannot follow it (Void 1.4.0). Void 1.7.0 "fixed body validation for multipart
+    and URL-encoded forms", so this may be gone; VERIFY before relying on either way.
 26. **Node's `fetch` always sends `Sec-Fetch-Mode: cors`**, and overrides a value set by
     the script. Better Auth's OAuth provider then answers redirects with
     `{ redirect, url }` JSON instead of a 302. Smoke scripts must accept both; browsers
@@ -528,11 +686,14 @@ repo's `docs/SPEC.md`.
     dev server, even on the OAuth callback (Better Auth 1.7.29, Bouncer 2026-12-01). The
     likely cause is a second copy of Better Auth's request-state module. Do not depend on
     `additionalData` reaching `databaseHooks`; carry the value in a short-lived HttpOnly
-    cookie instead.
+    cookie instead. Bouncer saw this on Void 1.4.0; Void 1.6.2 "fixed Better Auth OAuth
+    state not being shared correctly in local development", so VERIFY on 1.12.2.
 30. **Void's generated schema cannot state every index on a Better Auth table** (for
     example a two-column unique index on `account (providerId, accountId)`). Write that
     migration by hand. `void db generate` afterwards reports no changes, so it neither
-    repeats nor drops the index (Bouncer 2026-12-01).
+    repeats nor drops the index (Bouncer 2026-12-01). Void 1.11.0 fixed generated schemas
+    dropping indexes that Better Auth plugins declare; an index you add yourself still
+    needs the hand-written migration.
 31. **Void cannot deploy an Artifacts binding to a Worker with secrets.** `vp dev` works,
     but deploy stops with "Cloudflare binding ARTIFACTS cannot be uploaded with pinned
     secrets" (Void 1.6.2, Hoard). Use the Artifacts REST API instead. Still true at Void
@@ -545,3 +706,16 @@ repo's `docs/SPEC.md`.
     store adds about 150 characters, so keep the project folder path under about 100
     characters (`X:\X\KIFF\<project>` is fine). npm installs have shorter paths and did
     not fail in the same folder. Found 2026-12-02.
+33. **Void pins hono exactly, so hono security fixes lag.** Void 1.12.2 requires
+    `>=4.13.19 <4.13.20`. hono 4.13.21 to 4.13.23 (2026-11-23 to 11-26) carry JWT, client
+    and router hardening plus three security fixes. The three fixes affect TrieRouter
+    with arbitrary method names (HTTP/2 on Node or `hono/method-override`), `except()`
+    in `hono/combine` with constrained parameters, and Bun behind a proxy; none matches
+    this stack's defaults. Take the new hono when Void releases it, and do not override
+    Void's pin. Recheck the pin on every Void upgrade.
+34. **Vite+ 1.7.0 and later can report new errors.** Type checks moved from
+    `oxlint-tsgolint` to tsrs (TypeScript `7.1.0-beta`), and 1.8.0 reports global and
+    declaration diagnostics. After a Vite+ upgrade run
+    `vp check --fix --continue-on-error`. With pnpm `trustPolicy: no-downgrade`, add the
+    bundled `tsrs` version to `trustPolicyExclude` (`vp migrate` does this). Without a
+    global `vp`, Vite+ 1.8.0 uses the pnpm on `PATH` instead of downloading one.

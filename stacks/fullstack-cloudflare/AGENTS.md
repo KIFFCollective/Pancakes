@@ -40,6 +40,12 @@ If the maintainer says "get started", read `docs/roadmap/v1.md` and see where we
 ## Safety
 
 - Never commit credentials. Never log tokens or the turtle shared secret.
+- Local development values are yours to create (TECH_STACK module 8.8). Add a new one
+  to `env/.env.schema` as `cache(randomHex(32))`, or as `infisical()` for a real outside
+  key, then run `pnpm run env`. Store shared keys with the `infisical` CLI. Do not ask
+  the maintainer for a development secret, and never print secret values.
+- Production secrets belong to the maintainer. Do not run `void secret` or reuse dev
+  values for production; list what is needed in `docs/TODO.md` as [Operator].
 - Firmware safety rails (SPEC 8.3) are never relaxed to make a test pass.
 - Turtles never get commands that target entities or players.
 
