@@ -44,23 +44,23 @@ read on 2026-12-02 (Void 1.5 to 1.12, Vite+ 1.5 to 1.8, hono, Better Auth 1.7.19
 
 ## 3. Core stack
 
-| Concern         | Choice                                                       | Last verified   | Notes                                                                                          |
-| --------------- | ------------------------------------------------------------ | --------------- | ---------------------------------------------------------------------------------------------- |
-| Runtime         | Cloudflare Workers                                           | n/a             | Deployed to the owner's own Cloudflare account                                                 |
-| Node.js         | Node 26 LTS (or 24 LTS) locally and in CI                    | `26.12.0`       | Void 1.12 needs `^24.22.0 \|\| >=26.12.0`. Node 25 is refused (trap 9.5)                       |
-| App framework   | Void, native app mode (not framework mode)                   | `1.12.2`        | https://void.cloud/guide/ . Version-matched docs in `node_modules/void/docs/`                  |
-| Package manager | pnpm, for every project                                      | `12.16.1`       | See section 5                                                                                  |
-| Toolchain       | Vite+ (`vite-plus`, `vp` CLI): Vite, Vitest, Oxlint, Oxfmt   | `1.8.0`         | `vite` is overridden in `pnpm-workspace.yaml` to `npm:@voidzero-dev/vite-plus-core@^8.3.8001`  |
-| Language        | TypeScript 7, strict                                         | `7.0.2`         | Type-checked by `vp check` (`.ts` files only, see 9.4)                                         |
-| UI              | Svelte 5 through Void pages (`@void/svelte`, `voidSvelte()`) | `5.57.2`        | `@void/svelte` matches the Void version. Server-rendered loaders and actions first. No React, no UI kits, no client state libraries |
-| Server routes   | Void `routes/` (Hono underneath)                             | hono `4.13.19`  | Do not add hono as a direct dependency (trap 9.33). Void 1.12.2 holds hono at `>=4.13.19 <4.13.20`, so the 4.13.20 to 4.13.23 hardening and security releases wait for a Void release (see 9.33). Handlers may return a raw `Response` |
-| Validation      | `zod`                                                        | `4.6.7`         | Env, forms, and tool inputs                                                                    |
-| Database        | D1 + Drizzle via `void/db`                                   | via Void        | Migrations from `void db generate`, committed                                                  |
-| IDs             | UUID v7                                                      | n/a             | Workers only has `crypto.randomUUID()` (v4). Ask before adding a package                       |
-| Dates           | Plain `Date` and numbers                                     | n/a             | Do not use `Temporal`; it is not available in Workers and we dropped it (2026-11-26)           |
-| Secrets         | `env.ts` + `void secret put`                                 | n/a             | Never committed, never logged. Local dev values: module 8.8                                    |
-| Deploy          | `void deploy`                                                | n/a             | Commit `void.lock.json`. Debug deploys with `void project logs`                                |
-| Versioning      | Semantic Versioning, first release `0.1.0`                   | n/a             | Until `1.0.0`, minor versions may break things                                                 |
+| Concern         | Choice                                                       | Last verified  | Notes                                                                                                                                                                                                                                  |
+| --------------- | ------------------------------------------------------------ | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Runtime         | Cloudflare Workers                                           | n/a            | Deployed to the owner's own Cloudflare account                                                                                                                                                                                         |
+| Node.js         | Node 26 LTS (or 24 LTS) locally and in CI                    | `26.12.0`      | Void 1.12 needs `^24.22.0 \|\| >=26.12.0`. Node 25 is refused (trap 9.5)                                                                                                                                                               |
+| App framework   | Void, native app mode (not framework mode)                   | `1.12.2`       | https://void.cloud/guide/ . Version-matched docs in `node_modules/void/docs/`                                                                                                                                                          |
+| Package manager | pnpm, for every project                                      | `12.16.1`      | See section 5                                                                                                                                                                                                                          |
+| Toolchain       | Vite+ (`vite-plus`, `vp` CLI): Vite, Vitest, Oxlint, Oxfmt   | `1.8.0`        | `vite` is overridden in `pnpm-workspace.yaml` to `npm:@voidzero-dev/vite-plus-core@^8.3.8001`                                                                                                                                          |
+| Language        | TypeScript 7, strict                                         | `7.0.2`        | Type-checked by `vp check` (`.ts` files only, see 9.4)                                                                                                                                                                                 |
+| UI              | Svelte 5 through Void pages (`@void/svelte`, `voidSvelte()`) | `5.57.2`       | `@void/svelte` matches the Void version. Server-rendered loaders and actions first. No React, no UI kits, no client state libraries                                                                                                    |
+| Server routes   | Void `routes/` (Hono underneath)                             | hono `4.13.19` | Do not add hono as a direct dependency (trap 9.33). Void 1.12.2 holds hono at `>=4.13.19 <4.13.20`, so the 4.13.20 to 4.13.23 hardening and security releases wait for a Void release (see 9.33). Handlers may return a raw `Response` |
+| Validation      | `zod`                                                        | `4.6.7`        | Env, forms, and tool inputs                                                                                                                                                                                                            |
+| Database        | D1 + Drizzle via `void/db`                                   | via Void       | Migrations from `void db generate`, committed                                                                                                                                                                                          |
+| IDs             | UUID v7                                                      | n/a            | Workers only has `crypto.randomUUID()` (v4). Ask before adding a package                                                                                                                                                               |
+| Dates           | Plain `Date` and numbers                                     | n/a            | Do not use `Temporal`; it is not available in Workers and we dropped it (2026-11-26)                                                                                                                                                   |
+| Secrets         | `env.ts` + `void secret put`                                 | n/a            | Never committed, never logged. Local dev values: module 8.8                                                                                                                                                                            |
+| Deploy          | `void deploy`                                                | n/a            | Commit `void.lock.json`. Debug deploys with `void project logs`                                                                                                                                                                        |
+| Versioning      | Semantic Versioning, first release `0.1.0`                   | n/a            | Until `1.0.0`, minor versions may break things                                                                                                                                                                                         |
 
 **Version policy: the latest release that works.** These tools are new and release
 often, so every project stays on the newest release of each dependency that works with
@@ -118,15 +118,15 @@ ignored by git.
 name stands for a dot). Adjust only the marked parts. Postarella and Hoard still use npm, so do not take
 `pnpm-workspace.yaml`, lockfiles or `package.json` overrides from them.
 
-| File                  | What it does                                                                 | Adjust                                  |
-| --------------------- | ---------------------------------------------------------------------------- | --------------------------------------- |
-| `pnpm-workspace.yaml` | overrides and `allowBuilds` (see below)                                      | `packages` (multi-package repos only)   |
-| `.editorconfig`       | UTF-8, LF, two-space indent; Markdown keeps trailing spaces                  | nothing                                 |
-| `.gitattributes`      | `* text=auto eol=lf`, binaries marked, lockfile and migration meta generated | nothing                                 |
-| `.gitignore`          | ignores `.void/`, `.wrangler/`, `.void-wrangler.jsonc`, `.env*` (keeps `.env.example`, `.env.schema`), `dist/`, `.cloudflare/` | nothing                     |
-| `tsconfig.json`       | extends `.void/tsconfig.json`, strict, `allowImportingTsExtensions`          | `include` list                          |
-| `vite.config.ts`      | Void plugins, type-aware lint, fmt ignores                                   | `fmt.ignorePatterns`                    |
-| `void.config.ts`      | compatibility date and flags; `cloudflare` traffic settings (trap 9.22)      | date; flags only if a module needs them |
+| File                  | What it does                                                                                                                   | Adjust                                  |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------- |
+| `pnpm-workspace.yaml` | overrides and `allowBuilds` (see below)                                                                                        | `packages` (multi-package repos only)   |
+| `.editorconfig`       | UTF-8, LF, two-space indent; Markdown keeps trailing spaces                                                                    | nothing                                 |
+| `.gitattributes`      | `* text=auto eol=lf`, binaries marked, lockfile and migration meta generated                                                   | nothing                                 |
+| `.gitignore`          | ignores `.void/`, `.wrangler/`, `.void-wrangler.jsonc`, `.env*` (keeps `.env.example`, `.env.schema`), `dist/`, `.cloudflare/` | nothing                                 |
+| `tsconfig.json`       | extends `.void/tsconfig.json`, strict, `allowImportingTsExtensions`                                                            | `include` list                          |
+| `vite.config.ts`      | Void plugins, type-aware lint, fmt ignores                                                                                     | `fmt.ignorePatterns`                    |
+| `void.config.ts`      | compatibility date and flags; `cloudflare` traffic settings (trap 9.22)                                                        | date; flags only if a module needs them |
 
 Every project uses pnpm, single apps and multi-package repos alike. Commit
 `pnpm-lock.yaml`; there is no `package-lock.json`. Older projects on npm can stay on what
@@ -217,7 +217,7 @@ Every project carries the same doc set. The agent reads them in this order.
 
 | File                 | Role                                                                                      |
 | -------------------- | ----------------------------------------------------------------------------------------- |
-| `AGENTS.md`          | Session rules for coding agents (written by pancakes)                 |
+| `AGENTS.md`          | Session rules for coding agents (written by pancakes)                                     |
 | `docs/SPEC.md`       | Stable contract: goals, non-goals, principles, stack, architecture, open decisions        |
 | `docs/roadmap/vN.md` | Milestones with checklists. M0 is a foundation that proves the stack end to end, deployed |
 | `docs/DECISIONS.md`  | One dated line per non-obvious choice, newest at the bottom                               |
@@ -463,12 +463,12 @@ the operator runs `void secret` (module 8.1, trap 9.12).
 
 **Which tool holds what**
 
-| Value                                                       | Where it lives                                    | Who makes it               |
-| ----------------------------------------------------------- | ------------------------------------------------- | -------------------------- |
-| Project-made dev value (session key, signing key, password) | `env/.env.schema` as `cache(randomHex(32))`       | The agent, no human needed |
-| Real outside key for dev (third-party API token)            | Infisical Cloud, read with `infisical()`          | Operator or agent (CLI)    |
-| Credential an agent uses in its own tool calls              | Executor                                          | Operator                   |
-| Production value                                            | `void secret put` / `void secret sync`            | Operator only              |
+| Value                                                       | Where it lives                              | Who makes it               |
+| ----------------------------------------------------------- | ------------------------------------------- | -------------------------- |
+| Project-made dev value (session key, signing key, password) | `env/.env.schema` as `cache(randomHex(32))` | The agent, no human needed |
+| Real outside key for dev (third-party API token)            | Infisical Cloud, read with `infisical()`    | Operator or agent (CLI)    |
+| Credential an agent uses in its own tool calls              | Executor                                    | Operator                   |
+| Production value                                            | `void secret put` / `void secret sync`      | Operator only              |
 
 Cloudflare Secrets Store is not adopted: it is account-wide, in beta, its values cannot
 be read back, Varlock has no plugin for it and Void's secret upload has no case for it.
