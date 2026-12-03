@@ -14,7 +14,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const DEFAULT_SOURCE = "https://github.com/KIFFCollective/TechStacks.git";
+const DEFAULT_SOURCE = "https://github.com/KIFFCollective/Pancakes.git";
 const STATE_FILE = ".pancakes.json";
 
 // ---------------------------------------------------------------- small helpers

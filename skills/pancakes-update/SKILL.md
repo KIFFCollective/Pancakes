@@ -11,9 +11,9 @@ three-way merge, so local edits are kept.
 
 1. Commit or stash all work. The update refuses to run on a dirty tree, so that
    `git diff` afterwards shows exactly what it changed.
-2. `pnpm dlx github:KIFFCollective/TechStacks status` shows the template commits since
+2. `pnpm dlx github:KIFFCollective/Pancakes status` shows the template commits since
    the project's ref.
-3. `pnpm dlx github:KIFFCollective/TechStacks update`.
+3. `pnpm dlx github:KIFFCollective/Pancakes update`.
 4. Resolve any files listed under CONFLICTS (normal `<<<<<<<` markers: "project" is
    ours, the second template label is the new template). Binary files get a
    `.pancakes-new` copy instead.

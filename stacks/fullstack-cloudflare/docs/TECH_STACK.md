@@ -25,7 +25,7 @@ read on 2026-12-02 (Void 1.5 to 1.12, Vite+ 1.5 to 1.8, hono, Better Auth 1.7.19
 - A project gets this file from the pancakes template and must not edit it. Findings that
   apply to every project go in that project's `docs/STACK_NOTES.md`; the maintainer merges
   them into the master copy (`stacks/fullstack-cloudflare/docs/TECH_STACK.md` in the
-  TechStacks repo), and `pancakes update` brings the result to every project.
+  Pancakes repo), and `pancakes update` brings the result to every project.
 
 ## 2. Principles
 
@@ -114,7 +114,7 @@ ignored by git.
 ## 5. Config files
 
 `pancakes new fullstack-cloudflare <folder>` writes all of these (master copies:
-`templates/fullstack-cloudflare/files/` in the TechStacks repo, where a leading `_` in a
+`templates/fullstack-cloudflare/files/` in the Pancakes repo, where a leading `_` in a
 name stands for a dot). Adjust only the marked parts. Postarella and Hoard still use npm, so do not take
 `pnpm-workspace.yaml`, lockfiles or `package.json` overrides from them.
 

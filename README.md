@@ -1,82 +1,122 @@
-# KIFF TechStacks
+# Pancakes
 
-As we started our Journey at KIFF, we got really tight on our tech stacks.
+Project templates for KIFF stacks, stacked in layers like pancakes.
 
-Having the right tech stack in place at the start of a project, really helps with Agents and our development.
+At KIFF we build most projects on the same few tech stacks. Having the stack in place on
+day one, with the docs and rules our coding agents need, makes everything after it go
+faster. Pancakes makes a new project folder from a stack in one command, and later
+brings template improvements into projects you already made.
 
-## Disclaimer
+Written by humans and AI, reviewed by humans and AI.
 
-We're learning, these should probably be Skills or Plugins or whatever the latest buzz word is. For now writing them here will do.
+## Quick start
 
-Please open an issue, if you have a proposal to improve this or help. Eventually we'll setup a cli or a template thing... or something.
+You need Node 24 or later, git and pnpm.
 
-### AI
+```sh
+pnpm dlx github:KIFFCollective/Pancakes new fullstack-cloudflare my-app --title "My App"
+cd my-app
+pnpm run check && pnpm test && pnpm run build
+git init && git add -A && git commit -m "Start from KIFF template"
+```
 
-Written by Humans & AI, reviewed by Humans & AI.
+Then fill in `docs/SPEC.md` and tell your agent "get started".
 
+`new` writes the files, installs every dependency at its latest release, and runs the
+stack's setup steps (for Full Stack Cloudflare: Void code generation, and `.env` from
+the varlock schema). You get:
+
+- `.gitignore`, `.gitattributes`, `.editorconfig` and the stack's config files
+- `AGENTS.md` with the working rules, plus a `CLAUDE.md` that imports it
+- the docs set: `SPEC`, `roadmap/v1`, `DECISIONS`, `TODO`, `REFERENCES`, `ISSUES`,
+  `STACK_NOTES` and the stack's `TECH_STACK.md`
+- agent skills in `.agents/skills/` and `.claude/skills/`
+- a small working page, API route, service and test
+
+No license is included; choosing one is on the project's TODO list.
 
 ## Stacks
 
-### Full Stack Cloudflare
+| Stack | What is in it |
+| --- | --- |
+| `fullstack-cloudflare` | [Void](https://void.cloud) on Cloudflare Workers, Vite+ (Vitest, Oxlint, Oxfmt), Svelte 5, TypeScript 7, D1 with Drizzle, varlock for local dev secrets. Optional modules for auth, MCP, storage and more are described in its [TECH_STACK.md](stacks/fullstack-cloudflare/docs/TECH_STACK.md) |
 
-We generated this document a few days after the first release of Void dropped. 
+`pnpm dlx github:KIFFCollective/Pancakes list` shows the current list.
 
-Features:
-- Void
-- Vite+ and ViTest
-- Svelte
-- TypeScript
+## Keeping projects up to date
 
-### Using
-
-Create a project folder, ready for `git init`, with the `pancakes` CLI (Node 24+, git and pnpm;
-no other dependencies):
+Each project records the template commit it came from in `.pancakes.json` (commit it).
+When the template improves:
 
 ```sh
-pnpm dlx github:KIFFCollective/TechStacks list
-pnpm dlx github:KIFFCollective/TechStacks new fullstack-cloudflare my-app --title "My App"
+pnpm dlx github:KIFFCollective/Pancakes status   # what changed in the template
+pnpm dlx github:KIFFCollective/Pancakes update   # merge it into this project
 ```
 
-It renders the template layers (`templates/base` plus the stack), installs every
-dependency at its latest release, runs the stack's setup steps, and records the template
-commit in `.pancakes.json`.
+`update` does a three-way merge per file with `git merge-file`, so your own edits are
+kept and only real clashes show up as normal `<<<<<<<` conflict markers. It refuses to
+run with uncommitted changes, so `git diff` afterwards shows exactly what it did.
 
-Later, pull template improvements into the project. `update` does a three-way merge per
-file with `git merge-file`, so local edits survive and real clashes show as normal
-conflict markers:
+## Commands
 
-```sh
-pnpm dlx github:KIFFCollective/TechStacks status
-pnpm dlx github:KIFFCollective/TechStacks update
-```
+| Command | Does |
+| --- | --- |
+| `pancakes list` | List the stacks |
+| `pancakes new <stack> <folder>` | Create a project. `--title "My App"`, `--no-install` |
+| `pancakes status` | Show template changes since the project's recorded commit |
+| `pancakes update` | Merge those changes into the project. `--force` allows a dirty tree |
 
-Use `--source <path>` (or `PANCAKES_SOURCE`) to work from a local checkout of this repo.
-To use a branch, pass it twice: `pnpm dlx github:KIFFCollective/TechStacks#<branch> new ... --ref <branch>`;
-the project then follows that branch on `update`. `pnpm dlx` caches a GitHub install for a
-day, so add `--config.dlx-cache-max-age=0` to pick up CLI changes at once.
+All commands take `--source <git url or local path>` (or `PANCAKES_SOURCE`) and
+`--ref <branch, tag or commit>`. A project made with `--ref` follows that branch on
+`update`.
 
-## Layout
+`pnpm dlx` caches a GitHub install for a day. Add `--config.dlx-cache-max-age=0` to pick
+up a new version of Pancakes at once.
+
+## Agent skills
+
+Skills use the open [Agent Skills](https://agentskills.io) format, so any agent that
+supports it can use them. Projects get a copy, refreshed by `update`:
+
+| Skill | For |
+| --- | --- |
+| `newsecret` | Add a local dev secret or setting without asking anyone (varlock, Infisical) |
+| `upgrade-deps` | Move dependencies to their latest working releases |
+| `stack-note` | Record a finding that every project on the stack should know |
+| `pancakes-update` | Pull template changes into the project |
+
+`techstack` runs `pancakes new` for you. Install it once per machine with
+`npx skills add KIFFCollective/Pancakes --skill techstack -g`, or copy `skills/techstack`
+into your agent's skills folder.
+
+## How the repo is laid out
 
 | Path | What it is |
 | --- | --- |
-| `cli/pancakes.mjs` | The CLI: `list`, `new`, `status`, `update` |
-| `templates/base/` | Docs set, `CLAUDE.md`, shared skills. Every stack extends it |
-| `templates/<stack>/` | `template.json` (extends, skills, dependencies, setup steps) and `files/` |
-| `stacks/<stack>/docs/TECH_STACK.md` | The master stack doc, copied into each project as `docs/TECH_STACK.md` |
-| `skills/` | Agent Skills (`SKILL.md`), copied into projects under `.agents/skills/` and `.claude/skills/` |
+| `cli/pancakes.mjs` | The CLI. Node and git only, no dependencies |
+| `templates/base/` | Docs set, `CLAUDE.md` and shared skills. Every stack extends it |
+| `templates/<stack>/` | `template.json` (what it extends, skills, dependencies, setup steps) and `files/` |
+| `stacks/<stack>/docs/TECH_STACK.md` | The master stack doc, copied into projects as `docs/TECH_STACK.md` |
+| `skills/` | Agent skills |
 
 In `files/`, a path segment starting with `_` becomes a dot (`_gitignore` is
-`.gitignore`), and `{{pancakes:title}}`, `{{pancakes:name}}`, `{{pancakes:date}}` are filled in.
+`.gitignore`), and placeholders such as `{{pancakes:title}}`, `{{pancakes:name}}` and
+`{{pancakes:date}}` are filled in.
 
-The `techstack` skill drives `pancakes new` from any agent. Install it once per machine with
-`npx skills add KIFFCollective/TechStacks --skill techstack -g`, or copy
-`skills/techstack` into your agent's skills folder.
+To add a stack, create `templates/<stack>/template.json` with `"extends": ["base"]`, put
+its files in `templates/<stack>/files/`, and add a job for it in
+`.github/workflows/template-check.yml`.
 
 ## Monthly upkeep
 
-1. Projects record stack-wide findings in their `docs/STACK_NOTES.md`.
-2. Merge those into `stacks/<stack>/docs/TECH_STACK.md` here and commit.
+1. Projects write stack-wide findings to their `docs/STACK_NOTES.md` instead of editing
+   their copy of `TECH_STACK.md`.
+2. Merge those findings into `stacks/<stack>/docs/TECH_STACK.md` here and commit.
 3. Run `pancakes update` in each project.
 
-The `template-check` workflow builds a fresh project from the template every month at the
-latest releases and fails if check, test or build breaks.
+The `template-check` workflow builds a fresh project from each template at the latest
+releases every month and on every push, and fails if check, test or build breaks.
+
+## Contributing
+
+Ideas and fixes are welcome. Open an issue or a pull request.
