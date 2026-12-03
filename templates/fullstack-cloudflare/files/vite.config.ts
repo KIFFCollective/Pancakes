@@ -6,6 +6,7 @@ export default defineConfig({
   plugins: [voidPlugin(), voidSvelte()],
   fmt: {
     ignorePatterns: [
+      "LICENSE.md",
       "AGENTS.md",
       "docs/TECH_STACK.md",
       ".agents/**",
