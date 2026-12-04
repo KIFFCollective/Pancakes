@@ -5,6 +5,8 @@ maintainer names. Check `docs/TODO.md` for open items flagged **[Agent]** or **[
 
 If the maintainer says "get started", read `docs/roadmap/v1.md` and see where we are.
 
+Run `pnpm check` to type-check, lint and test in one command, instead of running each tool separately.
+
 ## Where things live
 
 - `docs/SPEC.md`: the stable contract. Project deltas from the stack are in section 12.
