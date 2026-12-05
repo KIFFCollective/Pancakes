@@ -36,7 +36,7 @@
     "pnpm run postinstall"
   ],
   "next": [
-    "pnpm run check && pnpm test && pnpm run build",
+    "pnpm run check && pnpm run build",
     "git init && git add -A && git commit -m \"Start from KIFF template\"",
     "Fill in docs/SPEC.md, then tell your agent: get started"
   ]
