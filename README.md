@@ -32,7 +32,7 @@ the varlock schema). You get:
   `STACK_NOTES` and the stack's `TECH_STACK.md`
 - agent skills in `.agents/skills/` and `.claude/skills/`
 - a small working page, API route, service and test
-- a CI workflow running check, test and build on every push
+- a CI workflow running check, test and build on pull requests and pushes to main
 
 No license is included; choosing one is on the project's TODO list.
 
@@ -153,7 +153,7 @@ its files in `templates/<stack>/files/`, and add a job for it in
 3. Run `pancakes update` in each project.
 
 The `template-check` workflow builds a fresh project from each template at the latest
-releases every month and on every push, and fails if check, test or build breaks.
+releases every month, on pull requests and on pushes to main, and fails if check, test or build breaks.
 
 ## Contributing
 
