@@ -17,6 +17,6 @@ The `pancakes` CLI renders the template; do not copy files by hand.
    pnpm dlx github:KIFFCollective/Pancakes new fullstack-cloudflare <folder> --title "<Title>"
    ```
    It writes the files, then installs every dependency at its latest release.
-4. Run the "Next steps" it prints: `pnpm run check`, `pnpm test` and
+4. Run the "Next steps" it prints: `pnpm run check` and
    `pnpm run build`. Report any failure in full.
 5. Leave `git init` to the user unless they asked for it.

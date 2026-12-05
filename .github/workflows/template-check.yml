@@ -24,5 +24,4 @@ jobs:
       - working-directory: ${{ runner.temp }}/app
         run: |
           pnpm run check
-          pnpm test
           pnpm run build

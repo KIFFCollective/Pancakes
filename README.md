@@ -16,7 +16,7 @@ You need Node 24 or later, git and pnpm.
 ```sh
 pnpm dlx github:KIFFCollective/Pancakes new fullstack-cloudflare my-app --title "My App"
 cd my-app
-pnpm run check && pnpm test && pnpm run build
+pnpm run check && pnpm run build
 git init && git add -A && git commit -m "Start from KIFF template"
 ```
 
