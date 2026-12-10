@@ -26,8 +26,9 @@ Run `pnpm check` to type-check, lint and test in one command, instead of running
 - Before writing code, restate the plan in under 10 lines and list the VERIFY items
   you will check. Wait for a go-ahead if a decision from SPEC section 15 is involved.
 - Use the latest release of every dependency that works with the project, with caret
-  ranges. Never pin a version without a reason recorded in `docs/DECISIONS.md` and an
-  [Agent] TODO to lift it (TECH_STACK section 3, version policy).
+  ranges and a committed lockfile. Pin an exact version only for a hold recorded in
+  `docs/DECISIONS.md`, with an [Agent] TODO to lift it (TECH_STACK section 3, version
+  policy).
 - Read the framework's own docs before using one of its features; `docs/TECH_STACK.md`
   says where they are. If the docs and SPEC disagree, trust the docs and report the
   difference.
