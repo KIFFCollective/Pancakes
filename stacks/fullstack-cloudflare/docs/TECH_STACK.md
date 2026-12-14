@@ -102,8 +102,9 @@ crons/                   scheduled jobs (if used)
 queues/                  queue consumers (if used)
 container/               sandbox image: Dockerfile and its own package.json (if used)
 server/
-  services/              all business logic
-  ...                    small single-purpose helpers
+  services/<flow>/       all business logic, one folder per flow
+  edge/                  request-facing helpers: auth gate, error responses, bindings
+  mcp/                   MCP tools, an entry point like routes/ (if used)
 client/                  browser-only helpers
 scripts/                 manual smoke scripts, never run in CI
 test/                    `*.test.ts` unit tests
@@ -114,6 +115,26 @@ README.md  AGENTS.md  LICENSE.md
 
 `vp build` writes to `.cloudflare/` (Void 1.5.0 and later). It is build output and is
 ignored by git.
+
+### Where new code goes
+
+From Paparazzi, which had to move 32 files out of one flat `services/` folder. Lay new
+code out like this from the start.
+
+- Group services by flow (`uploads/`, `jobs/`, `results/`), not by kind of file. Put row
+  access, IDs and the error shape in `data/`. `services/README.md` has one line per folder
+  saying what belongs there; point to it from `AGENTS.md`.
+- Put rules that only decide (schemas, limits, pricing, which commands to run) in
+  `plan/`, with no I/O: they take data as arguments, so plain unit tests cover them.
+- Split a file when it holds jobs with different callers or reasons to change (submit,
+  queue lifecycle, views; request schemas, the rules applied to them), not at a line count.
+- Imports point one way: entry points (routes, pages, crons, queues, MCP) and `edge/`
+  may import services; services never import `edge/`, `mcp/` or `routes/`.
+- No import cycles, type-only ones included. Shared types, data tables and one-line
+  naming rules go in small files that both sides can import.
+- The template's `vite.config.ts` checks the last two rules in `vp check`.
+- Reorganising old code: move with `git mv` and change only imports, and split files in a
+  separate pull request.
 
 ## 5. Config files
 
@@ -129,7 +150,7 @@ name stands for a dot). Adjust only the marked parts. Postarella and Hoard still
 | `.gitattributes`      | `* text=auto eol=lf`, binaries marked, lockfile and migration meta generated                                                   | nothing                                 |
 | `.gitignore`          | ignores `.void/`, `.wrangler/`, `.void-wrangler.jsonc`, `.env*` (keeps `.env.example`, `.env.schema`), `dist/`, `.cloudflare/` | nothing                                 |
 | `tsconfig.json`       | extends `.void/tsconfig.json`, strict, `allowImportingTsExtensions`                                                            | `include` list                          |
-| `vite.config.ts`      | Void plugins, type-aware lint, fmt ignores                                                                                     | `fmt.ignorePatterns`                    |
+| `vite.config.ts`      | Void plugins, lint and layout rules, fmt ignores                                                                                     | `fmt.ignorePatterns`                    |
 | `void.config.ts`      | compatibility date and flags; `cloudflare` traffic settings (trap 9.22)                                                        | date; flags only if a module needs them |
 
 Every project uses pnpm, single apps and multi-package repos alike. Commit
@@ -193,7 +214,8 @@ import { voidSvelte } from "@void/svelte/plugin";
 export default defineConfig({
   plugins: [voidPlugin(), voidSvelte()],
   fmt: { ignorePatterns: ["LICENSE.md", "AGENTS.md", "db/migrations/**", "dist/**"] },
-  // `vp check` type-checks .ts files only when both options are on.
+  // `vp check` type-checks .ts files only when both options are on. The template also
+  // sets the layout rules of section 4 here (`import/no-cycle`, `no-restricted-imports`).
   lint: { options: { typeAware: true, typeCheck: true } },
   test: { include: ["test/**/*.test.ts"] },
 });
