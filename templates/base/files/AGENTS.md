@@ -38,7 +38,8 @@ Run `pnpm check` to type-check, lint and test in one command, instead of running
 - Simple and readable beats clever and fast. Code should read like a good tutorial:
   small functions, clear names, comments that explain why. No jokes in comments.
 - Business logic lives in one service layer (see `docs/TECH_STACK.md`). Entry points
-  such as pages, routes and scheduled jobs stay thin.
+  such as pages, routes and scheduled jobs stay thin. Before adding a file, read "Where
+  new code goes" in `docs/TECH_STACK.md`.
 - When simplicity and correctness conflict, flag the tradeoff in a comment and in your
   reply. Never silently pick either side.
 
