@@ -303,11 +303,16 @@ other company apps, use module 8.7 instead and do not add this module.
 ### 8.2 Remote MCP server
 
 - Stateless route with the official SDK v2 (`@modelcontextprotocol/server` `2.3.1`,
-  `createMcpHandler`, default `legacy: "stateless"`). No Durable Objects. `2.4.0` is out
-  (2026-10-23) but not yet tried here. Its upgrade notes: `x-mcp-header` on a `number`
+  `createMcpHandler`, default `legacy: "stateless"`). No Durable Objects. `2.4.0` works
+  on a stateless Void route (Hoard, 2026-12-06). Its upgrade notes: `x-mcp-header` on a `number`
   parameter is rejected, an `outputSchema` built from `z.object(...).meta({ id })` is no
   longer wrapped in `{ result }`, and the bundled Ajv rejects `$id` or `$ref` values with
   an invalid URI scheme.
+- `responseMode: "json"` only shapes 2026-07-28 answers; the `legacy: "stateless"` path
+  streams one SSE message when the client accepts `text/event-stream`. A hand-written
+  2026-07-28 request (a smoke script) needs `params._meta` with
+  `io.modelcontextprotocol/protocolVersion` and `clientCapabilities` under the same
+  prefix, plus an `Mcp-Method` header (and `Mcp-Name` for `tools/call`), or it gets 400.
 - Better Auth 1.7.23 changed `requireMcpAuth` to read signing keys from the auth
   instance instead of over HTTP, and fixed its 500 on Workers that cannot fetch their
   own hostname. VERIFY whether `global_fetch_strictly_public` (9.1) is still needed for
