@@ -1,6 +1,12 @@
 import { defineConfig } from "void/config";
 
 export default defineConfig({
+  head: {
+    // Screen readers pick their pronunciation from the page language.
+    htmlAttrs: { lang: "en" },
+    // Without this, phones show a shrunken desktop page.
+    meta: [{ name: "viewport", content: "width=device-width, initial-scale=1" }],
+  },
   worker: { compatibility_date: "{{pancakes:compatDate}}" },
   // State the traffic settings so deploys and `void secret put` agree (TECH_STACK trap 9.22).
   cloudflare: {
