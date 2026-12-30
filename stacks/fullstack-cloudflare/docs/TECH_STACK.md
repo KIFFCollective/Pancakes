@@ -593,7 +593,8 @@ above.
 project has no access to the maintainer's Infisical. Without `INFISICAL_CLIENT_ID` and
 `INFISICAL_CLIENT_SECRET`, `push` prints a warning and does nothing, so
 `pnpm run deploy` goes straight to `void deploy`. They set each value once with
-`void secret put NAME` (it reads the value from a prompt or stdin; generate keys with
+`void secret put NAME` (on a new machine, run `void connect --platform cloudflare` first,
+because `void secret` has no `--platform` flag; it reads the value from a prompt or stdin; generate keys with
 `openssl rand -hex 32`). `void deploy` still refuses while a required `env.ts` value is
 missing on the Worker. If only one of the two variables is set, push stops instead,
 because that is a broken setup rather than a choice.
