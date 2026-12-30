@@ -17,6 +17,7 @@ node_modules/
 dist/
 .output/
 .cloudflare/
+.vitest/
 
 # OS and editor noise
 .DS_Store
