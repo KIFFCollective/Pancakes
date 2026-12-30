@@ -12,7 +12,7 @@
     "test": "vp test run",
     "env": "varlock load --format env > .env",
     "db:generate": "void db generate",
-    "deploy": "node scripts/secrets.mjs push && void deploy",
+    "deploy": "node scripts/secrets.mjs push && void deploy --platform cloudflare",
     "postinstall": "void prepare",
     "secrets": "node scripts/secrets.mjs"
   },

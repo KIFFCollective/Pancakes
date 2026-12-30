@@ -192,14 +192,14 @@ works until they are upgraded.
 
 ```json
 {
-  "dev": "vp dev",
+  "dev": "varlock run -- vp dev",
   "build": "vp build",
   "preview": "vp preview",
   "check": "vp check && vp test run --reporter=dot",
   "fix": "vp check --fix",
   "test": "vp test run",
   "db:generate": "void db generate",
-  "deploy": "void deploy",
+  "deploy": "node scripts/secrets.mjs push && void deploy --platform cloudflare",
   "postinstall": "void prepare"
 }
 ```
@@ -515,7 +515,7 @@ pnpm run secrets gen-jwk NAME      # ES256 private JWK with a kid; keeps an exis
 pnpm run secrets link NAME         # prod:/<app>/NAME = reference to prod:/shared/NAME
 pnpm run secrets adopt NAME...     # allow push to replace a Worker value set by hand
 pnpm run secrets push              # Infisical prod:/<app> -> Worker secrets
-pnpm run deploy                    # push, then void deploy
+pnpm run deploy                    # push, then void deploy --platform cloudflare
 ```
 
 - Settings sit in `package.json`:
@@ -559,7 +559,7 @@ one. The agent:
    right and unique. Otherwise `pancakes adopt fullstack-cloudflare`, which keeps the
    project's own `package.json`, so add by hand: the `"secrets"` block with a unique
    `path`, the `secrets` script, and
-   `"deploy": "node scripts/secrets.mjs push && void deploy"`. Declare in `env.ts` every
+   `"deploy": "node scripts/secrets.mjs push && void deploy --platform cloudflare"`. Declare in `env.ts` every
    secret the code reads.
 2. Runs `pnpm run secrets status`. Each name the Worker has but Infisical lacks shows
    as "NOT BACKED UP".
@@ -592,7 +592,7 @@ above.
 **Deploying without Infisical.** Someone deploying their own copy of an open source
 project has no access to the maintainer's Infisical. Without `INFISICAL_CLIENT_ID` and
 `INFISICAL_CLIENT_SECRET`, `push` prints a warning and does nothing, so
-`pnpm run deploy` goes straight to `void deploy`. They set each value once with
+`pnpm run deploy` goes straight to `void deploy --platform cloudflare`. They set each value once with
 `void secret put NAME` (on a new machine, run `void connect --platform cloudflare` first,
 because `void secret` has no `--platform` flag; it reads the value from a prompt or stdin; generate keys with
 `openssl rand -hex 32`). `void deploy` still refuses while a required `env.ts` value is
