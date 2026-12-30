@@ -724,6 +724,50 @@ PARTNER_APP_TOKEN=infisical(shared, PARTNER_APP_TOKEN)
   adopted (account-wide, beta, values cannot be read back, no Void support).
 - Telemetry: `VARLOCK_TELEMETRY_DISABLED=1` or `varlock telemetry disable`.
 
+### 8.9 Deploying from a new machine or CI
+
+Everything a deploy needs to know about the Cloudflare account is in Git, so nothing is
+copied by hand:
+
+- `void.config.ts` pins `cloudflare.account_id`. An account ID is not a secret. Someone
+  deploying their own copy of an open source project replaces it and any `routes`, and
+  deletes `void.lock.json`.
+- `void.lock.json` is committed. Commit it again whenever a deploy changes it, and never
+  reorder its migration entries.
+- The deploy script passes `--platform cloudflare`, so it does not depend on the
+  gitignored `.void/` folder. `.void/`, `.void-wrangler.jsonc` and `.env*` stay ignored.
+- Do not run `void account login` or `void cloudflare login` for CI.
+
+Set these in the environment, then run `pnpm install --frozen-lockfile` and
+`pnpm run deploy`:
+
+| Name                                             | Needed for                                                                    |
+| ------------------------------------------------ | ----------------------------------------------------------------------------- |
+| `CLOUDFLARE_API_TOKEN`                           | A token for the account in `void.config.ts`                                   |
+| `CLOUDFLARE_WORKERS_SUBDOMAIN`                   | The account's workers.dev subdomain, needed while `workers_dev` is on         |
+| `INFISICAL_CLIENT_ID`, `INFISICAL_CLIENT_SECRET` | Pushing production secrets (module 8.8). Without both, the push is skipped    |
+
+`void secret` has no `--platform` flag. On a fresh checkout, `scripts/secrets.mjs`
+chooses Cloudflare itself; before calling `void secret` by hand, run
+`void connect --platform cloudflare`.
+
+**Deploy on merge.** The template's `.github/workflows/deploy.yml` deploys every push to
+`main` after the checks in `ci.yml` pass. Store the values above as secrets in a GitHub
+Environment named `production`. Until `CLOUDFLARE_API_TOKEN` is there, the deploy job is
+skipped with a notice. The job cannot commit, so it fails if the deploy changed
+`void.lock.json`. In a public repository, never add a `pull_request` trigger to it.
+
+```mermaid
+flowchart LR
+  push[Push to main] --> checks[ci.yml checks]
+  checks --> token{Token set?}
+  token -- no --> skip[Notice, no deploy]
+  token -- yes --> deploy[pnpm run deploy]
+  deploy --> lock{void.lock.json changed?}
+  lock -- yes --> fail[Job fails: commit it]
+  lock -- no --> done[Done]
+```
+
 ## 9. Known traps
 
 1. **Worker fetching its own URL returns 404.** Cloudflare routes a Worker's fetch to its
