@@ -192,14 +192,14 @@ works until they are upgraded.
 
 ```json
 {
-  "dev": "vp dev",
+  "dev": "varlock run -- vp dev",
   "build": "vp build",
   "preview": "vp preview",
   "check": "vp check && vp test run --reporter=dot",
   "fix": "vp check --fix",
   "test": "vp test run",
   "db:generate": "void db generate",
-  "deploy": "void deploy",
+  "deploy": "node scripts/secrets.mjs push && void deploy --platform cloudflare",
   "postinstall": "void prepare"
 }
 ```
@@ -268,6 +268,11 @@ other company apps, use module 8.7 instead and do not add this module.
 
 - `auth.ts` with `defineAuth`. Native Void apps only. Spread `defaults` explicitly; Void
   does not deep merge.
+- Since Void 1.17, the `defineAuth` callback receives `origin`, not `request`
+  (`defineAuth(({ defaults, env, origin }) => ...)`), because `void prepare` also runs
+  it with no HTTP request. Build URLs such as `baseURL` or trusted origins from
+  `origin`. Read per-request values inside Better Auth hooks, from the hook context's
+  request and headers.
 - Plugin tables must appear in `void db generate` output. Indexes Void's generated
   schema cannot express need a hand-written migration (trap 9.30).
 - Better Auth and its plugins must resolve to the same version as Void's copy, so pnpm
@@ -298,11 +303,16 @@ other company apps, use module 8.7 instead and do not add this module.
 ### 8.2 Remote MCP server
 
 - Stateless route with the official SDK v2 (`@modelcontextprotocol/server` `2.3.1`,
-  `createMcpHandler`, default `legacy: "stateless"`). No Durable Objects. `2.4.0` is out
-  (2026-10-23) but not yet tried here. Its upgrade notes: `x-mcp-header` on a `number`
+  `createMcpHandler`, default `legacy: "stateless"`). No Durable Objects. `2.4.0` works
+  on a stateless Void route (Hoard, 2026-12-06). Its upgrade notes: `x-mcp-header` on a `number`
   parameter is rejected, an `outputSchema` built from `z.object(...).meta({ id })` is no
   longer wrapped in `{ result }`, and the bundled Ajv rejects `$id` or `$ref` values with
   an invalid URI scheme.
+- `responseMode: "json"` only shapes 2026-07-28 answers; the `legacy: "stateless"` path
+  streams one SSE message when the client accepts `text/event-stream`. A hand-written
+  2026-07-28 request (a smoke script) needs `params._meta` with
+  `io.modelcontextprotocol/protocolVersion` and `clientCapabilities` under the same
+  prefix, plus an `Mcp-Method` header (and `Mcp-Name` for `tools/call`), or it gets 400.
 - Better Auth 1.7.23 changed `requireMcpAuth` to read signing keys from the auth
   instance instead of over HTTP, and fixed its 500 on Workers that cannot fetch their
   own hostname. VERIFY whether `global_fetch_strictly_public` (9.1) is still needed for
@@ -515,7 +525,7 @@ pnpm run secrets gen-jwk NAME      # ES256 private JWK with a kid; keeps an exis
 pnpm run secrets link NAME         # prod:/<app>/NAME = reference to prod:/shared/NAME
 pnpm run secrets adopt NAME...     # allow push to replace a Worker value set by hand
 pnpm run secrets push              # Infisical prod:/<app> -> Worker secrets
-pnpm run deploy                    # push, then void deploy
+pnpm run deploy                    # push, then void deploy --platform cloudflare
 ```
 
 - Settings sit in `package.json`:
@@ -559,7 +569,7 @@ one. The agent:
    right and unique. Otherwise `pancakes adopt fullstack-cloudflare`, which keeps the
    project's own `package.json`, so add by hand: the `"secrets"` block with a unique
    `path`, the `secrets` script, and
-   `"deploy": "node scripts/secrets.mjs push && void deploy"`. Declare in `env.ts` every
+   `"deploy": "node scripts/secrets.mjs push && void deploy --platform cloudflare"`. Declare in `env.ts` every
    secret the code reads.
 2. Runs `pnpm run secrets status`. Each name the Worker has but Infisical lacks shows
    as "NOT BACKED UP".
@@ -592,7 +602,7 @@ above.
 **Deploying without Infisical.** Someone deploying their own copy of an open source
 project has no access to the maintainer's Infisical. Without `INFISICAL_CLIENT_ID` and
 `INFISICAL_CLIENT_SECRET`, `push` prints a warning and does nothing, so
-`pnpm run deploy` goes straight to `void deploy`. They set each value once with
+`pnpm run deploy` goes straight to `void deploy --platform cloudflare`. They set each value once with
 `void secret put NAME` (on a new machine, run `void connect --platform cloudflare` first,
 because `void secret` has no `--platform` flag; it reads the value from a prompt or stdin; generate keys with
 `openssl rand -hex 32`). `void deploy` still refuses while a required `env.ts` value is
@@ -724,6 +734,50 @@ PARTNER_APP_TOKEN=infisical(shared, PARTNER_APP_TOKEN)
   adopted (account-wide, beta, values cannot be read back, no Void support).
 - Telemetry: `VARLOCK_TELEMETRY_DISABLED=1` or `varlock telemetry disable`.
 
+### 8.9 Deploying from a new machine or CI
+
+Everything a deploy needs to know about the Cloudflare account is in Git, so nothing is
+copied by hand:
+
+- `void.config.ts` pins `cloudflare.account_id`. An account ID is not a secret. Someone
+  deploying their own copy of an open source project replaces it and any `routes`, and
+  deletes `void.lock.json`.
+- `void.lock.json` is committed. Commit it again whenever a deploy changes it, and never
+  reorder its migration entries.
+- The deploy script passes `--platform cloudflare`, so it does not depend on the
+  gitignored `.void/` folder. `.void/`, `.void-wrangler.jsonc` and `.env*` stay ignored.
+- Do not run `void account login` or `void cloudflare login` for CI.
+
+Set these in the environment, then run `pnpm install --frozen-lockfile` and
+`pnpm run deploy`:
+
+| Name                                             | Needed for                                                                    |
+| ------------------------------------------------ | ----------------------------------------------------------------------------- |
+| `CLOUDFLARE_API_TOKEN`                           | A token for the account in `void.config.ts`                                   |
+| `CLOUDFLARE_WORKERS_SUBDOMAIN`                   | The account's workers.dev subdomain, needed while `workers_dev` is on         |
+| `INFISICAL_CLIENT_ID`, `INFISICAL_CLIENT_SECRET` | Pushing production secrets (module 8.8). Without both, the push is skipped    |
+
+`void secret` has no `--platform` flag. On a fresh checkout, `scripts/secrets.mjs`
+chooses Cloudflare itself; before calling `void secret` by hand, run
+`void connect --platform cloudflare`.
+
+**Deploy on merge.** The template's `.github/workflows/deploy.yml` deploys every push to
+`main` after the checks in `ci.yml` pass. Store the values above as secrets in a GitHub
+Environment named `production`. Until `CLOUDFLARE_API_TOKEN` is there, the deploy job is
+skipped with a notice. The job cannot commit, so it fails if the deploy changed
+`void.lock.json`. In a public repository, never add a `pull_request` trigger to it.
+
+```mermaid
+flowchart LR
+  push[Push to main] --> checks[ci.yml checks]
+  checks --> token{Token set?}
+  token -- no --> skip[Notice, no deploy]
+  token -- yes --> deploy[pnpm run deploy]
+  deploy --> lock{void.lock.json changed?}
+  lock -- yes --> fail[Job fails: commit it]
+  lock -- no --> done[Done]
+```
+
 ## 9. Known traps
 
 1. **Worker fetching its own URL returns 404.** Cloudflare routes a Worker's fetch to its
@@ -812,7 +866,7 @@ PARTNER_APP_TOKEN=infisical(shared, PARTNER_APP_TOKEN)
     page with status 200 and puts the field errors in the `__VOID_PAGE_DATA__` JSON
     (`errors`), even for a JSON request. Smoke scripts must read the errors, not the
     status (Void 1.4.0). Void 1.10.0 stopped Pages from replacing statuses set by loaders
-    and middleware with 200; VERIFY whether a failed action still answers 200.
+    and middleware with 200, but a failed action still answers 200 at Void 1.12.2.
 20. **Better Auth invitations need a verified email.** `listUserInvitations` refuses any
     session whose `emailVerified` is false (`EMAIL_VERIFICATION_REQUIRED_FOR_INVITATION`),
     with no option to turn it off (Better Auth 1.7.18). Without email sending, nothing
@@ -941,3 +995,32 @@ PARTNER_APP_TOKEN=infisical(shared, PARTNER_APP_TOKEN)
     version installs it anyway and writes `minimumReleaseAgeExclude` entries into
     `pnpm-workspace.yaml` without a message. Check that file after such an add (Hoard,
     2026-12-03).
+41. **A dependency update can split the Vite+ core from the `vite` alias.** The build
+    stops with "Expected @voidzero-dev/vite-plus-core@A, but found
+    @voidzero-dev/vite-plus-core@B". Dependabot updates `vite-plus` but not the
+    `vite: npm:@voidzero-dev/vite-plus-core@...` alias. In the same change, raise the
+    alias to the core version the new `vite-plus` needs (or run `vp migrate`), then run
+    `pnpm install` and `pnpm run build`. `vp migrate` also moves the versions into a
+    pnpm catalog with exact pins; the version policy (section 3) wants a recorded hold
+    for an exact pin.
+42. **The type check in `vp check` may not follow `paths` from an extended tsconfig.**
+    CI failed on `@schema` and `@auth-schema` imports that passed locally (Postarella,
+    2026-12). Repeat the aliases a project uses in the root `tsconfig.json`:
+    `"paths": { "@schema": ["./db/schema.ts"], "@schema/*": ["./db/schema/*"],
+    "@auth-schema": ["./.void/better-auth-schema.ts"] }`.
+43. **`pnpm run <script> -- <arg>` passes the `--` to the script** (pnpm 12.16), unlike
+    npm. Write `pnpm run <script> <arg>`.
+44. **`void db migrate` fails locally after `void db push`** ("index ... already
+    exists"). `void db reset --yes` rebuilds the local D1 from the migrations and never
+    touches the remote database (Void 1.12.2).
+45. **Nothing that `auth.ts` imports may import `@auth-schema`.** Void loads `auth.ts`
+    during `vite build` before that alias resolves. Keep auth table queries in a module
+    that only routes and services import (Void 1.12.2).
+46. **The server `fetch` from `void/client` in a scheduled handler has no real origin.**
+    It calls the app in process, with `http://worker.local` as the origin in production.
+    Code that builds URLs from the request origin then sees plain http, and the Better
+    Auth MCP plugin refuses it (Void 1.12.2).
+47. **A Drizzle column inside a `sql` template can lose its table name.** When the query
+    reads one table it is written unqualified, so in a correlated subquery it silently
+    refers to the inner table. Write the outer column by hand (`"table"."column"`).
+

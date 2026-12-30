@@ -1,0 +1,79 @@
+# Deploys every push to main, after the same checks a pull request runs (ci.yml).
+# Keep push to main as the only trigger: code from a pull request must never run with
+# the production credentials. Setup: TECH_STACK section 8.9.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# One run at a time, checks included, so an older commit does not deploy after a newer
+# one. A running deploy is never cancelled, because it may be applying migrations.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  # A job-level `if` cannot read secrets, so this job checks for the token first.
+  ready:
+    needs: checks
+    runs-on: ubuntu-latest
+    environment: production
+    outputs:
+      deploy: ${{ steps.token.outputs.deploy }}
+    steps:
+      - id: token
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=Deploy skipped::CLOUDFLARE_API_TOKEN is not set in the production environment."
+          fi
+
+  deploy:
+    needs: ready
+    if: needs.ready.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6
+
+      # No dependency cache: a deploy builds from the registry and the lockfile only.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          check-latest: true
+          package-manager-cache: false
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec void prepare
+
+      # The secrets are given to this step only, not to the install above.
+      - name: Deploy
+        run: pnpm run deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_WORKERS_SUBDOMAIN: ${{ secrets.CLOUDFLARE_WORKERS_SUBDOMAIN }}
+          INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
+          INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
+
+      # Also catches a lock file that was never committed.
+      - name: Check that void.lock.json is committed and unchanged
+        run: |
+          if [ -n "$(git status --porcelain -- void.lock.json)" ]; then
+            git diff -- void.lock.json
+            echo "::error::The deploy changed void.lock.json. Commit the new version."
+            exit 1
+          fi
