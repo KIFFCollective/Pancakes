@@ -108,9 +108,11 @@ Module 8.8, "Moving an existing project to this flow", has the full steps, inclu
   (module 8.8, "Deploying without Infisical").
 - Adding auth to a project: make `BETTER_AUTH_SECRET` with `secrets gen` before the
   first deploy, so it is backed up (module 8.8, "Better Auth's secret").
-- `Not logged in` from Void, or push "could not list the Worker's secrets": the project
-  is not connected to Cloudflare on this machine. Ask the maintainer to run
-  `npx void connect --platform cloudflare` once.
+- `Not logged in` from Void, or push "could not list the Worker's secrets": this machine
+  has no Cloudflare credentials. Ask the maintainer to run
+  `npx void connect --platform cloudflare` once, or in CI set `CLOUDFLARE_API_TOKEN`.
+  Do not run `void account login` or `void cloudflare login`. The script chooses the
+  Cloudflare platform itself (it writes `.void/project.json` when that is missing).
 - `folder belongs to Worker ...`: two apps use the same Infisical folder. Give this app
   its own `"path"` in `package.json` and ask the maintainer whether anything in the old
   folder belongs to it.
