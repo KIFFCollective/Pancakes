@@ -861,7 +861,7 @@ flowchart LR
     page with status 200 and puts the field errors in the `__VOID_PAGE_DATA__` JSON
     (`errors`), even for a JSON request. Smoke scripts must read the errors, not the
     status (Void 1.4.0). Void 1.10.0 stopped Pages from replacing statuses set by loaders
-    and middleware with 200; VERIFY whether a failed action still answers 200.
+    and middleware with 200, but a failed action still answers 200 at Void 1.12.2.
 20. **Better Auth invitations need a verified email.** `listUserInvitations` refuses any
     session whose `emailVerified` is false (`EMAIL_VERIFICATION_REQUIRED_FOR_INVITATION`),
     with no option to turn it off (Better Auth 1.7.18). Without email sending, nothing
@@ -990,3 +990,32 @@ flowchart LR
     version installs it anyway and writes `minimumReleaseAgeExclude` entries into
     `pnpm-workspace.yaml` without a message. Check that file after such an add (Hoard,
     2026-12-03).
+41. **A dependency update can split the Vite+ core from the `vite` alias.** The build
+    stops with "Expected @voidzero-dev/vite-plus-core@A, but found
+    @voidzero-dev/vite-plus-core@B". Dependabot updates `vite-plus` but not the
+    `vite: npm:@voidzero-dev/vite-plus-core@...` alias. In the same change, raise the
+    alias to the core version the new `vite-plus` needs (or run `vp migrate`), then run
+    `pnpm install` and `pnpm run build`. `vp migrate` also moves the versions into a
+    pnpm catalog with exact pins; the version policy (section 3) wants a recorded hold
+    for an exact pin.
+42. **The type check in `vp check` may not follow `paths` from an extended tsconfig.**
+    CI failed on `@schema` and `@auth-schema` imports that passed locally (Postarella,
+    2026-12). Repeat the aliases a project uses in the root `tsconfig.json`:
+    `"paths": { "@schema": ["./db/schema.ts"], "@schema/*": ["./db/schema/*"],
+    "@auth-schema": ["./.void/better-auth-schema.ts"] }`.
+43. **`pnpm run <script> -- <arg>` passes the `--` to the script** (pnpm 12.16), unlike
+    npm. Write `pnpm run <script> <arg>`.
+44. **`void db migrate` fails locally after `void db push`** ("index ... already
+    exists"). `void db reset --yes` rebuilds the local D1 from the migrations and never
+    touches the remote database (Void 1.12.2).
+45. **Nothing that `auth.ts` imports may import `@auth-schema`.** Void loads `auth.ts`
+    during `vite build` before that alias resolves. Keep auth table queries in a module
+    that only routes and services import (Void 1.12.2).
+46. **The server `fetch` from `void/client` in a scheduled handler has no real origin.**
+    It calls the app in process, with `http://worker.local` as the origin in production.
+    Code that builds URLs from the request origin then sees plain http, and the Better
+    Auth MCP plugin refuses it (Void 1.12.2).
+47. **A Drizzle column inside a `sql` template can lose its table name.** When the query
+    reads one table it is written unqualified, so in a correlated subquery it silently
+    refers to the inner table. Write the outer column by hand (`"table"."column"`).
+
