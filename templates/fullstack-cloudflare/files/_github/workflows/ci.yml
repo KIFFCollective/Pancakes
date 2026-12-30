@@ -2,10 +2,10 @@
 # the build. Smoke scripts need a running server and stay out of CI.
 name: CI
 
+# Pushes to main run these checks through deploy.yml.
 on:
-  push:
-    branches: [main]
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
