@@ -268,6 +268,11 @@ other company apps, use module 8.7 instead and do not add this module.
 
 - `auth.ts` with `defineAuth`. Native Void apps only. Spread `defaults` explicitly; Void
   does not deep merge.
+- Since Void 1.17, the `defineAuth` callback receives `origin`, not `request`
+  (`defineAuth(({ defaults, env, origin }) => ...)`), because `void prepare` also runs
+  it with no HTTP request. Build URLs such as `baseURL` or trusted origins from
+  `origin`. Read per-request values inside Better Auth hooks, from the hook context's
+  request and headers.
 - Plugin tables must appear in `void db generate` output. Indexes Void's generated
   schema cannot express need a hand-written migration (trap 9.30).
 - Better Auth and its plugins must resolve to the same version as Void's copy, so pnpm
